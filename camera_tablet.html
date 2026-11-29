@@ -598,6 +598,12 @@
         .btn-danger { background: rgba(255, 71, 87, 0.15); color: var(--danger); border: 1px solid rgba(255, 71, 87, 0.3); }
         .btn-danger:hover { background: rgba(255, 71, 87, 0.25); border-color: rgba(255, 71, 87, 0.5); }
 
+        .system-bar { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 5px 10px; border-radius: 9px; background: rgba(255, 255, 255, .04); border: 1px solid var(--glass-border); font-size: .82rem; flex-shrink: 0; }
+        .system-bar .cam-toggle-label { margin: 0; white-space: nowrap; }
+        .sys-sep { flex: 1 1 6px; }
+        .ds-badge { font-weight: 700; padding: 3px 10px; border-radius: 999px; background: rgba(0, 255, 136, .12); border: 1px solid rgba(0, 255, 136, .4); color: var(--accent); white-space: nowrap; }
+        .ds-flash { color: var(--accent); min-height: 1em; }
+        .ds-flash.bad { color: var(--danger); }
         .turn-hud {
             display: flex;
             align-items: center;
@@ -995,6 +1001,15 @@
                     <div class="pause-countdown" id="pause-countdown" hidden><strong id="pause-seconds">10</strong><span>Sek. Dartpause</span><i aria-hidden="true"></i></div>
                     <button class="btn-action turn-pause-skip" id="turn-pause-skip" type="button" hidden>Pause vorzeitig beenden</button>
                 </div>
+                <div class="system-bar" id="system-bar">
+                    <label class="cam-toggle-label"><input type="checkbox" id="tri-cams"> Kamerasystem: Triangulation</label>
+                    <span class="ref-meta-text" id="tri-status">Aus – jede Kamera zählt einzeln</span>
+                    <span class="sys-sep"></span>
+                    <span class="ds-badge" id="ds-count-main">0 Bilder im Datensatz</span>
+                    <label class="cam-toggle-label"><input type="checkbox" id="ds-auto" checked> Auto-Speichern nach 3 Darts</label>
+                    <button class="btn-action" id="ds-export-main" type="button">ZIP laden</button>
+                    <span class="ds-flash" id="ds-flash" aria-live="polite"></span>
+                </div>
               </div>
 
             </div>
@@ -1113,6 +1128,31 @@ const DEFAULTS = {
   targetMm: 0.2,
   autoLevel: 2,
   turn: { darts: 3, emptyRatio: 0.006 },
+  // Physik-/Genauigkeitsmodul (Einzelkamera). Jeder Teil lässt sich einzeln abschalten.
+  physics: {
+    enabled: true,          // Steckwinkel-Plausibilität, Tiefenkorrektur, Spitze/Flight-Entscheidung
+    dartLengthMm: 150,      // Startwert der sichtbaren Dartlänge – wird automatisch gelernt
+    learnLength: true,
+    lengthTolBefore: 0.30,  // Längentoleranz, solange noch nicht genug Würfe gelernt wurden
+    lengthTolAfter: 0.15,
+    softTiltDeg: 28,        // ab hier „ungewöhnlich“
+    maxTiltDeg: 42,         // ab hier „physikalisch unmöglich“
+    depthMm: 1.2,           // Drahtebene → Sisal-Oberfläche (0 = Kalibrierung liegt schon auf Sisalhöhe)
+    rejectHard: false,      // true: unmögliche Treffer verwerfen statt nur als unsicher zu markieren
+  },
+  refine: {
+    rgbDiff: false,         // Differenzbild über alle Farbkanäle statt nur Graustufen (verstärkt auch Schatten – nur mit Testdaten einschalten)
+    hysteresis: false,      // schwache Randpixel an starken Pixeln zulassen (im Test bei Schatten schlechter → aus)
+    axisPca: false,         // Dartachse per PCA statt starrer Board-Normalen (im Test ohne Vorteil → aus)
+    subpixelTip: false,     // Spitze per 1D-Profil verfeinern (im Test ±0,05 px → aus)
+    subpixelMaxPx: 1.5,
+    shiftComp: true,        // Kamerawackeln nach dem Einschlag ausgleichen
+    refAverage: true,       // Referenzbild aus mehreren Frames mitteln
+    multiFrames: 6,
+    multiIntervalMs: 50,
+    multiSettleMs: 100,
+  },
+  uncertainty: { anisotropic: true, wireHalfMm: 0.5 },
   marks: { tip: true, flight: true, label: true },
   feedbackMs: 7000,
   onHit: null,
@@ -1872,6 +1912,16 @@ class Scoring {
     return { ring, segment, base, multiplier, points, label, ...extra };
   }
 
+  // Abstand zur nächsten Draht-/Ringgrenze in Modell-Einheiten.
+  static wireDistance(xb, yb, radii = DEFAULT_RADII) {
+    const dx = xb - BOARD.cx, dy = yb - BOARD.cy, r = Math.hypot(dx, dy);
+    const deg = ((Math.atan2(dy, dx) * 180 / Math.PI + 90) % 360 + 360) % 360;
+    let best = Infinity;
+    for (const k of ['bullseye', 'singleBull', 'tripleInner', 'tripleOuter', 'doubleInner', 'doubleOuter']) best = Math.min(best, Math.abs(r - radii[k]));
+    if (r > radii.singleBull && r <= radii.doubleOuter + 0.5) { const u = (deg + 9) % 18; best = Math.min(best, Math.min(u, 18 - u) * Math.PI / 180 * r); }
+    return best;
+  }
+
   static fromBoard(xb, yb, radii = DEFAULT_RADII) {
     const dx = xb - BOARD.cx, dy = yb - BOARD.cy;
     const r = Math.hypot(dx, dy), theta = Math.atan2(dy, dx);
@@ -2147,9 +2197,9 @@ class MotionDetector {
     if (!this._fx) throw new Error('Canvas-Kontext nicht verfügbar.');
     if (this._fc.width !== w || this._fc.height !== h) { this._fc.width = w; this._fc.height = h; }
     this._fx.drawImage(mediaEl, 0, 0, w, h);
-    const d = this._fx.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
-    for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
-    return { g, w, h };
+    const d = this._fx.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h), rgb = new Uint8Array(w * h * 3);
+    for (let i = 0, j = 0, k = 0; i < g.length; i++, j += 4, k += 3) { rgb[k] = d[j]; rgb[k + 1] = d[j + 1]; rgb[k + 2] = d[j + 2]; g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8; }
+    return { g, w, h, rgb };
   }
 
   get w() { return this.cvs.width; } get h() { return this.cvs.height; }
@@ -2202,6 +2252,228 @@ class MotionDetector {
   }
 }
 
+// ───────────────────────────────────────────────────────────────────────────
+// Einzelkamera-Physik: Kamerapose aus der Kalibrierung, Steckwinkel-Plausibilität,
+// Tiefenkorrektur (Drahtebene → Sisal) und automatisch gelernte Dartlänge.
+// Alle Längen intern in Modell-Einheiten (1 Einheit = MM_PER_UNIT Millimeter).
+// ───────────────────────────────────────────────────────────────────────────
+const MM_PER_UNIT = BOARD_MM.doubleOuter / BOARD.rOuter;
+
+class DartPhysics {
+  // Brennweite aus der Homographie (Zhang-Bedingung). Außerhalb des plausiblen Bereichs → Standardwert.
+  static estimateF(Hbi, w, h) {
+    const cx = w / 2, cy = h / 2, col = j => [Hbi[0][j], Hbi[1][j], Hbi[2][j]];
+    const g = v => [v[0] - cx * v[2], v[1] - cy * v[2], v[2]];
+    const A = g(col(0)), B = g(col(1));
+    let f2 = -(A[0] * B[0] + A[1] * B[1]) / (A[2] * B[2]);
+    if (!(f2 > 0) || !isFinite(f2)) f2 = ((A[0] ** 2 + A[1] ** 2) - (B[0] ** 2 + B[1] ** 2)) / (B[2] ** 2 - A[2] ** 2);
+    let f = f2 > 0 && isFinite(f2) ? Math.sqrt(f2) : NaN;
+    if (!isFinite(f) || f < 0.5 * w || f > 1.4 * w) f = 0.8 * w;
+    return f;
+  }
+
+  // Pose (r1, r2 = Board-Achsen, n = Board-Normale zur Kamera hin, t = Verschiebung) im Kamerasystem.
+  static pose(Hbi, w, h, fixedF) {
+    const cx = w / 2, cy = h / 2, f = fixedF || DartPhysics.estimateF(Hbi, w, h);
+    const col = j => [Hbi[0][j], Hbi[1][j], Hbi[2][j]];
+    const k = v => [(v[0] - cx * v[2]) / f, (v[1] - cy * v[2]) / f, v[2]];
+    let a = k(col(0)), b = k(col(1)), t = k(col(2));
+    const lam = (Math.hypot(...a) + Math.hypot(...b)) / 2 || 1;
+    a = a.map(v => v / lam); b = b.map(v => v / lam); t = t.map(v => v / lam);
+    if (t[2] < 0) { a = a.map(v => -v); b = b.map(v => -v); t = t.map(v => -v); }
+    const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    const nrm = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
+    const r1 = nrm(a), r2 = nrm(b.map((v, i) => v - dot(b, r1) * r1[i]));
+    let n = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
+    if (n[2] > 0) n = n.map(v => -v);
+    return { f, cx, cy, r1, r2, n, t };
+  }
+
+  static boardToCam(p, bx, by, z = 0) {
+    return [0, 1, 2].map(i => bx * p.r1[i] + by * p.r2[i] + z * p.n[i] + p.t[i]);
+  }
+
+  // Sehstrahl durch Pixel (u,v) mit der Ebene „Höhe z über dem Board“ schneiden → Board-Koordinaten.
+  static pixToBoard(p, u, v, z = 0) {
+    const q = [(u - p.cx) / p.f, (v - p.cy) / p.f, 1];
+    const qn = q[0] * p.n[0] + q[1] * p.n[1] + q[2] * p.n[2], tn = p.t[0] * p.n[0] + p.t[1] * p.n[1] + p.t[2] * p.n[2];
+    if (Math.abs(qn) < 1e-9) return null;
+    const s = (z + tn) / qn; if (!(s > 0)) return null;
+    const X = [s * q[0] - p.t[0], s * q[1] - p.t[1], s * q[2] - p.t[2]];
+    return { x: X[0] * p.r1[0] + X[1] * p.r1[1] + X[2] * p.r1[2], y: X[0] * p.r2[0] + X[1] * p.r2[1] + X[2] * p.r2[2] };
+  }
+
+  // Dartachse aus bekannter Spitze (Boardpunkt in Höhe zTip) und Pixel des Flight-Endes:
+  // Sehstrahl ∩ Kugel(Radius Lu um die Spitze). Liefert bis zu zwei Lösungen (Richtung im Boardsystem).
+  static axisFromEnd(p, bx, by, zTip, eu, ev, Lu) {
+    const T = DartPhysics.boardToCam(p, bx, by, zTip), q = [(eu - p.cx) / p.f, (ev - p.cy) / p.f, 1];
+    const a = q[0] * q[0] + q[1] * q[1] + 1, b = q[0] * T[0] + q[1] * T[1] + T[2], c = T[0] ** 2 + T[1] ** 2 + T[2] ** 2 - Lu * Lu;
+    const s0 = b / a, near = Math.hypot(s0 * q[0] - T[0], s0 * q[1] - T[1], s0 * q[2] - T[2]);
+    const disc = b * b - a * c; if (disc < 0) return { ok: false, near, sols: [] };
+    const sq = Math.sqrt(disc), sols = [];
+    for (const s of [(b - sq) / a, (b + sq) / a]) {
+      if (!(s > 0)) continue;
+      const d = [(s * q[0] - T[0]) / Lu, (s * q[1] - T[1]) / Lu, (s * q[2] - T[2]) / Lu];
+      const dn = d[0] * p.n[0] + d[1] * p.n[1] + d[2] * p.n[2];
+      sols.push({ dn, dx: d[0] * p.r1[0] + d[1] * p.r1[1] + d[2] * p.r1[2], dy: d[0] * p.r2[0] + d[1] * p.r2[1] + d[2] * p.r2[2], thetaDeg: Math.acos(Math.max(-1, Math.min(1, dn))) * 180 / Math.PI });
+    }
+    return { ok: sols.length > 0, near, sols };
+  }
+
+  // Bewertet ein (Spitze, Flight-Ende)-Paar: Ist ein solcher Steckwinkel physikalisch möglich?
+  static evaluate(p, tipPx, endPx, Lu, cfg, tol, depthU) {
+    const b0 = DartPhysics.pixToBoard(p, tipPx.x, tipPx.y, 0), bd = DartPhysics.pixToBoard(p, tipPx.x, tipPx.y, -depthU);
+    if (!b0 || !bd) return null;
+    let sol = DartPhysics.axisFromEnd(p, bd.x, bd.y, -depthU, endPx.x, endPx.y, Lu), clamped = false;
+    if (!sol.ok) {
+      if (sol.near <= Lu * (1 + tol)) { sol = DartPhysics.axisFromEnd(p, bd.x, bd.y, -depthU, endPx.x, endPx.y, sol.near * 1.0005 + 1e-6); clamped = true; }
+      else return { plausible: false, hard: true, reason: 'zu-lang', board0: b0, boardD: bd, LneedMm: sol.near * MM_PER_UNIT };
+    }
+    const front = sol.sols.filter(s => s.dn > 0);
+    if (!front.length) return { plausible: false, hard: true, reason: 'hinter-board', board0: b0, boardD: bd };
+    const best = front.reduce((a, c) => (a.thetaDeg <= c.thetaDeg ? a : c));
+    const plausible = best.thetaDeg <= cfg.maxTiltDeg;
+    return { plausible, hard: !plausible, soft: best.thetaDeg > cfg.softTiltDeg, reason: plausible ? '' : 'steckwinkel', thetaDeg: best.thetaDeg, dx: best.dx, dy: best.dy, board0: b0, boardD: bd, clamped };
+  }
+
+  // Dartlänge-Probe: Abstand entlang der Board-Normalen, an dem der Sehstrahl durch das Flight-Ende
+  // der Normalen am nächsten kommt (gilt für Darts, die ungefähr senkrecht stecken).
+  static lengthAlongNormal(p, tipPx, endPx, depthU) {
+    const bd = DartPhysics.pixToBoard(p, tipPx.x, tipPx.y, -depthU); if (!bd) return null;
+    const T = DartPhysics.boardToCam(p, bd.x, bd.y, -depthU), u = p.n, v = [(endPx.x - p.cx) / p.f, (endPx.y - p.cy) / p.f, 1];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const b = dot(u, v), c = dot(v, v), d = dot(u, T), e = dot(v, T), D = c - b * b;
+    if (Math.abs(D) < 1e-9) return null;
+    const h = (b * e - c * d) / D, tc = (e - b * d) / D;
+    if (!(h > 0) || !(tc > 0)) return null;
+    return { h, dist: Math.hypot(T[0] + h * u[0] - tc * v[0], T[1] + h * u[1] - tc * v[1], T[2] + h * u[2] - tc * v[2]) };
+  }
+}
+
+// Gelernte sichtbare Dartlänge (Median über die letzten Würfe), im Browser gespeichert.
+class DartStats {
+  constructor(cfg) {
+    this.cfg = cfg || {}; this.key = 'dartly_dart_length_mm_v1'; this.samples = [];
+    try { const raw = JSON.parse(localStorage.getItem(this.key) || 'null'); if (raw && Array.isArray(raw.samples)) this.samples = raw.samples.filter(v => isFinite(v)).slice(-40); } catch (_) {}
+  }
+  get n() { return this.samples.length; }
+  median() { const q = this.samples.slice().sort((a, b) => a - b), m = q.length >> 1; return q.length ? (q.length % 2 ? q[m] : (q[m - 1] + q[m]) / 2) : NaN; }
+  lengthMm() { return this.n >= 4 ? this.median() : (this.cfg.dartLengthMm || 150); }
+  tol() { return this.n >= 8 ? (this.cfg.lengthTolAfter ?? 0.15) : (this.cfg.lengthTolBefore ?? 0.30); }
+  add(mm) {
+    if (!isFinite(mm) || mm < 80 || mm > 260) return false;
+    if (this.n >= 6) { const md = this.median(); if (Math.abs(mm - md) > 0.25 * md) return false; }
+    this.samples.push(mm); if (this.samples.length > 40) this.samples.shift();
+    try { localStorage.setItem(this.key, JSON.stringify({ samples: this.samples })); } catch (_) {}
+    return true;
+  }
+  reset() { this.samples = []; try { localStorage.removeItem(this.key); } catch (_) {} }
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+// Mehrkamera-Triangulation. Alle Kameras sind auf dasselbe Board-Modell kalibriert und teilen deshalb ohne
+// weitere Kalibrierung ein Koordinatensystem: x, y in der Boardebene, z = Höhe über dem Board zur Kamera hin
+// (Modell-Einheiten, 1 Einheit = MM_PER_UNIT mm).
+//  • Spitze: gewichtete Kleinste-Quadrate-Lösung auf der Sisalebene. Der Fehler einer Kamera ist entlang ihrer
+//    Blickrichtung größer als quer dazu; mehrere Kameras gleichen das gegenseitig aus.
+//  • Achse: Jede Kamera spannt mit der Dartachse eine Ebene auf. Der Schnitt zweier Ebenen ist die 3D-Dartachse,
+//    ihr Durchstoßpunkt durch die Sisalebene ist die Spitze – unabhängig davon, wo das Spitzenpixel genau liegt.
+//    Aus der Achse folgen außerdem Steckwinkel und sichtbare Dartlänge direkt, ohne Annahmen.
+// ───────────────────────────────────────────────────────────────────────────
+class MultiCam {
+  static dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  static cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  static unit(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+
+  // Kamerazentrum und Sehstrahlen (Spitze, Flight-Ende) im Board-System. Pixel: voll aufgelöst, entzerrt.
+  static detection(pose, tipPx, endPx, o = {}) {
+    const dot = MultiCam.dot, C = [-dot(pose.r1, pose.t), -dot(pose.r2, pose.t), -dot(pose.n, pose.t)];
+    const ray = p => { const q = [(p.x - pose.cx) / pose.f, (p.y - pose.cy) / pose.f, 1]; return MultiCam.unit([dot(pose.r1, q), dot(pose.r2, q), dot(pose.n, q)]); };
+    return { C, dTip: ray(tipPx), dEnd: endPx ? ray(endPx) : null, f: pose.f, conf: o.conf ?? 0.5, name: o.name || '' };
+  }
+
+  // Schnittpunkt eines Strahls mit der Ebene z = zT.
+  static rayPlane(C, d, zT) {
+    if (Math.abs(d[2]) < 1e-9) return null;
+    const s = (zT - C[2]) / d[2]; if (!(s > 0)) return null;
+    return { x: C[0] + s * d[0], y: C[1] + s * d[1] };
+  }
+
+  // Punkt (x, y, zT) mit minimalem gewichtetem Abstand zu allen Spitzen-Sehstrahlen.
+  static solvePlane(dets, zT, w) {
+    let a11 = 0, a12 = 0, a22 = 0, b1 = 0, b2 = 0;
+    dets.forEach((d, i) => {
+      const D = d.dTip, v = [d.C[0], d.C[1], d.C[2] - zT];
+      const P = [[1 - D[0] * D[0], -D[0] * D[1], -D[0] * D[2]], [-D[1] * D[0], 1 - D[1] * D[1], -D[1] * D[2]]];
+      a11 += w[i] * P[0][0]; a12 += w[i] * P[0][1]; a22 += w[i] * P[1][1];
+      b1 += w[i] * (P[0][0] * v[0] + P[0][1] * v[1] + P[0][2] * v[2]);
+      b2 += w[i] * (P[1][0] * v[0] + P[1][1] * v[1] + P[1][2] * v[2]);
+    });
+    const det = a11 * a22 - a12 * a12; if (Math.abs(det) < 1e-12) return null;
+    return { x: (a22 * b1 - a12 * b2) / det, y: (a11 * b2 - a12 * b1) / det };
+  }
+
+  // Dartachse aus den Kameraebenen: Durchstoßpunkt, Richtung (zeigt vom Board weg) und Konditionierung q (0…1).
+  static axis(dets, zT) {
+    const cams = dets.filter(d => d.dEnd); if (cams.length < 2) return null;
+    const nus = cams.map(d => { const nu = MultiCam.cross(d.dTip, d.dEnd), l = Math.hypot(...nu); return l < 1e-6 ? null : nu.map(v => v / l); });
+    if (nus.some(n => !n)) return null;
+    let m11 = 0, m12 = 0, m22 = 0, r1 = 0, r2 = 0;
+    cams.forEach((d, i) => {
+      const n = nus[i], rhs = MultiCam.dot(n, d.C) - n[2] * zT;
+      m11 += n[0] * n[0]; m12 += n[0] * n[1]; m22 += n[1] * n[1]; r1 += n[0] * rhs; r2 += n[1] * rhs;
+    });
+    const det = m11 * m22 - m12 * m12; if (det < 1e-9) return null;
+    const tr = m11 + m22, lmin = tr / 2 - Math.sqrt(Math.max(0, tr * tr / 4 - det));
+    let dir = [0, 0, 0];
+    for (let i = 0; i < nus.length; i++) for (let j = i + 1; j < nus.length; j++) {
+      let c = MultiCam.cross(nus[i], nus[j]); if (c[2] < 0) c = c.map(v => -v);
+      dir = [dir[0] + c[0], dir[1] + c[1], dir[2] + c[2]];
+    }
+    if (dir[2] < 0) dir = dir.map(v => -v);
+    return { x: (m22 * r1 - m12 * r2) / det, y: (m11 * r2 - m12 * r1) / det, q: Math.sqrt(Math.max(0, lmin)), dir: MultiCam.unit(dir) };
+  }
+
+  // Punkt mit minimalem Abstand zu den Flight-Ende-Strahlen (3D).
+  static endPoint(dets) {
+    const cams = dets.filter(d => d.dEnd); if (cams.length < 2) return null;
+    const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], b = [0, 0, 0];
+    cams.forEach(d => {
+      const D = d.dEnd;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const p = (i === j ? 1 : 0) - D[i] * D[j]; A[i][j] += p; b[i] += p * d.C[j]; }
+    });
+    const det = A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) - A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]);
+    if (Math.abs(det) < 1e-9) return null;
+    const inv = (i, j) => { const r = [0, 1, 2].filter(k => k !== j), c = [0, 1, 2].filter(k => k !== i); return ((i + j) % 2 ? -1 : 1) * (A[r[0]][c[0]] * A[r[1]][c[1]] - A[r[0]][c[1]] * A[r[1]][c[0]]); };
+    return [0, 1, 2].map(i => (inv(0, i) * b[0] + inv(1, i) * b[1] + inv(2, i) * b[2]) / det);
+  }
+
+  // Alles zusammen. dets: Ergebnisse von detection() (mindestens 1). o: {depthU, axisWeight, axisMaxMm, axisMinQ}
+  static fuse(dets, o = {}) {
+    if (!dets.length) return null;
+    const zT = -(o.depthU || 0), conf = d => Math.max(0.15, d.conf);
+    let X = MultiCam.solvePlane(dets, zT, dets.map(conf)); if (!X) return null;
+    const rng = d => Math.hypot(d.C[0] - X.x, d.C[1] - X.y, d.C[2] - zT);
+    const w1 = dets.map(d => conf(d) ** 2 * (d.f / rng(d)) ** 2), Xt = MultiCam.solvePlane(dets, zT, w1) || X;
+    const singles = dets.map(d => MultiCam.rayPlane(d.C, d.dTip, zT)).filter(Boolean);
+    const spreadMm = Math.max(0, ...singles.map(s => Math.hypot(s.x - Xt.x, s.y - Xt.y))) * MM_PER_UNIT;
+    const out = { x: Xt.x, y: Xt.y, tipX: Xt.x, tipY: Xt.y, n: dets.length, spreadMm, method: dets.length > 1 ? 'Spitzen-Triangulation' : 'Einzelkamera', axisMm: null, tiltDeg: null, lengthMm: null, q: 0 };
+    const ax = dets.length >= 2 ? MultiCam.axis(dets, zT) : null;
+    if (ax) {
+      out.tiltDeg = Math.acos(Math.max(-1, Math.min(1, ax.dir[2]))) * 180 / Math.PI; out.q = ax.q;
+      const E = MultiCam.endPoint(dets);
+      if (E) { const T = [Xt.x, Xt.y, zT], L = MultiCam.dot([E[0] - T[0], E[1] - T[1], E[2] - T[2]], ax.dir); if (L > 0) out.lengthMm = L * MM_PER_UNIT; }
+      const dist = Math.hypot(ax.x - Xt.x, ax.y - Xt.y) * MM_PER_UNIT; out.axisMm = dist;
+      const minQ = o.axisMinQ ?? 0.35, maxMm = o.axisMaxMm ?? 4;
+      if (ax.q >= minQ && dist <= maxMm && (o.axisWeight ?? 0.5) > 0) {
+        const wa = Math.min(1, (ax.q - minQ) / 0.45) * (o.axisWeight ?? 0.5);
+        out.x = Xt.x * (1 - wa) + ax.x * wa; out.y = Xt.y * (1 - wa) + ax.y * wa; out.method = 'Spitze + Achse'; out.axisWeight = wa;
+      }
+    }
+    return out;
+  }
+}
+
 class DartLocator {
   static normalDirection(Hbi, w, h, bx, by) {
     const cx = w / 2, cy = h / 2, col = j => [Hbi[0][j], Hbi[1][j], Hbi[2][j]];
@@ -2237,10 +2509,26 @@ class DartLocator {
     const x0 = Math.max(0, Math.floor(box.x0)), y0 = Math.max(0, Math.floor(box.y0)), x1 = Math.min(w, Math.ceil(box.x1)), y1 = Math.min(h, Math.ceil(box.y1));
     const bw = x1 - x0, bh = y1 - y0; if (bw < 6 || bh < 6) return null;
     const d = new Uint8Array(bw * bh), hist = new Uint32Array(256);
-    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { const v = Math.abs(cur[(y0 + y) * w + x0 + x] - ref[(y0 + y) * w + x0 + x]); d[y * bw + x] = v; hist[v]++; }
+    const useRgb = !!(opts.refRgb && opts.curRgb), shf = opts.shift, hasShift = !!shf && (Math.abs(shf.x) > 0.15 || Math.abs(shf.y) > 0.15);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      const gx = x0 + x, gy = y0 + y, gi = gy * w + gx; let v;
+      if (useRgb) {
+        v = 0;
+        for (let c = 0; c < 3; c++) { const cv = hasShift ? DartLocator.bil(opts.curRgb, 3, c, w, h, gx + shf.x, gy + shf.y) : opts.curRgb[gi * 3 + c]; const dv = Math.abs(cv - opts.refRgb[gi * 3 + c]); if (dv > v) v = dv; }
+      } else v = Math.abs((hasShift ? DartLocator.bil(cur, 1, 0, w, h, gx + shf.x, gy + shf.y) : cur[gi]) - ref[gi]);
+      v = Math.min(255, Math.round(v)); d[y * bw + x] = v; hist[v]++;
+    }
     let acc = 0, med = 0; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= bw * bh / 2) { med = v; break; } }
     const T = Math.max(opts.minThreshold || 16, 4 * med + 10);
     let m = new Uint8Array(bw * bh); for (let i = 0; i < m.length; i++) m[i] = d[i] > T ? 1 : 0;
+    if (opts.hysteresis !== false) {
+      // Schwache Pixel (Dartspitze, Kanten) nur direkt an starken Pixeln zulassen – Schatten bleiben draußen.
+      const Tlow = Math.max(8, Math.round(T * 0.55));
+      for (let pass = 0; pass < 2; pass++) {
+        const dl = DartLocator.dilate(m, bw, bh);
+        for (let i = 0; i < m.length; i++) if (!m[i] && dl[i] && d[i] > Tlow) m[i] = 1;
+      }
+    }
     m = DartLocator.erode(DartLocator.dilate(m, bw, bh), bw, bh);
     const lab = new Int32Array(bw * bh).fill(-1), comps = [];
     for (let s = 0; s < m.length; s++) {
@@ -2267,14 +2555,20 @@ class DartLocator {
     const n = best.length, xs = new Float64Array(n), ys = new Float64Array(n);
     let mx = 0, my = 0; for (let i = 0; i < n; i++) { xs[i] = best[i] % bw + x0 + 0.5; ys[i] = ((best[i] / bw) | 0) + y0 + 0.5; mx += xs[i]; my += ys[i]; }
     mx /= n; my /= n;
-    let alignOK = false;
+    let alignOK = false, axisEff = opts.normalDir || null;
     if (opts.normalDir) {
       let sxx = 0, syy = 0, sxy = 0; for (let i = 0; i < n; i++) { const dx = xs[i] - mx, dy = ys[i] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
       const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), nd0 = opts.normalDir;
-      alignOK = Math.abs(Math.cos(th) * nd0.x + Math.sin(th) * nd0.y) / (Math.hypot(nd0.x, nd0.y) || 1) >= 0.35;
+      const cosA = Math.abs(Math.cos(th) * nd0.x + Math.sin(th) * nd0.y) / (Math.hypot(nd0.x, nd0.y) || 1);
+      alignOK = cosA >= 0.35;
+      if (opts.axisPca !== false && alignOK && cosA >= 0.8) {
+        // Echte Blob-Achse (PCA) statt starrer Normalenrichtung: schief steckende Darts verschieben sonst die Spitze.
+        const df = sxx - syy, dd = Math.sqrt(df * df + 4 * sxy * sxy), l1 = (sxx + syy + dd) / 2, l2 = Math.max(1e-9, (sxx + syy - dd) / 2);
+        if (Math.sqrt(l1 / l2) >= 2.2) { let ax = { x: Math.cos(th), y: Math.sin(th) }; if (ax.x * nd0.x + ax.y * nd0.y < 0) ax = { x: -ax.x, y: -ax.y }; axisEff = ax; }
+      }
     }
     if (opts.normalDir && alignOK) {
-      const nd = opts.normalDir, pr = new Float64Array(n); let pmin = Infinity, pmax = -Infinity;
+      const nd = axisEff || opts.normalDir, pr = new Float64Array(n); let pmin = Infinity, pmax = -Infinity;
       for (let i = 0; i < n; i++) { pr[i] = xs[i] * nd.x + ys[i] * nd.y; if (pr[i] < pmin) pmin = pr[i]; if (pr[i] > pmax) pmax = pr[i]; }
        const ext = pmax - pmin, band = 1.5;
       let tx = 0, ty = 0, tn = 0, fx = 0, fy = 0, fn = 0, ex = 0, ey = 0, en = 0;
@@ -2361,6 +2655,64 @@ class DartLocator {
     const ratioF = cmax / Math.max(1e-6, (tipIsMin ? [0, 1, 2] : [nb - 3, nb - 2, nb - 1]).reduce((s2, i) => s2 + cnt[i], 0) / 3);
     const conf = Math.min(1, (ratioF - 1) / 0.8) * Math.min(1, elong / 3) * (ambiguous ? 0.7 : 1);
     return { tip, flight: { x: fx / fn, y: fy / fn }, flightEnd: { x: ex / en, y: ey / en }, axis: { x: sgn * ux, y: sgn * uy }, conf, elong, ratio: ratioF, area: n, compact: false, ambiguous };
+  }
+
+  // Bilinear interpolierter Wert aus einem (ggf. interleaved) Bildarray.
+  static bil(arr, stride, off, w, h, x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y), ax = x - xi, ay = y - yi;
+    const xa = Math.max(0, Math.min(w - 1, xi)), xb = Math.max(0, Math.min(w - 1, xi + 1));
+    const ya = Math.max(0, Math.min(h - 1, yi)), yb = Math.max(0, Math.min(h - 1, yi + 1));
+    return arr[(ya * w + xa) * stride + off] * (1 - ax) * (1 - ay) + arr[(ya * w + xb) * stride + off] * ax * (1 - ay)
+      + arr[(yb * w + xa) * stride + off] * (1 - ax) * ay + arr[(yb * w + xb) * stride + off] * ax * ay;
+  }
+
+  // Kamerawackeln: globale Verschiebung (Subpixel) zwischen Referenz und aktuellem Bild, gemessen an
+  // kantenstarken Pixeln außerhalb des Dartbereichs. Konvention: cur(x+sx, y+sy) ≈ ref(x, y).
+  static estimateShift(refG, curG, w, h, box, R = 4) {
+    const step = Math.max(3, Math.round(w / 260)), pts = [];
+    for (let y = R + 2; y < h - R - 2; y += step) for (let x = R + 2; x < w - R - 2; x += step) {
+      if (x >= box.x0 - 10 && x <= box.x1 + 10 && y >= box.y0 - 10 && y <= box.y1 + 10) continue;
+      const i = y * w + x;
+      if (Math.abs(refG[i + 1] - refG[i - 1]) + Math.abs(refG[i + w] - refG[i - w]) >= 24) pts.push(i);
+    }
+    if (pts.length < 150) return null;
+    const use = pts.length > 3000 ? pts.filter((_, k) => k % Math.ceil(pts.length / 3000) === 0) : pts;
+    const sad = (dx, dy) => { let s = 0; for (let k = 0; k < use.length; k++) { const i = use[k]; s += Math.abs(curG[i + dy * w + dx] - refG[i]); } return s / use.length; };
+    const s0 = sad(0, 0); let best = Infinity, bx = 0, by = 0;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const v = dx === 0 && dy === 0 ? s0 : sad(dx, dy); if (v < best) { best = v; bx = dx; by = dy; } }
+    if (best > 0.92 * s0 || (bx === 0 && by === 0)) return { x: 0, y: 0, sad0: s0, sad: best };
+    const par = (m, c, p) => { const den = m - 2 * c + p; return Math.abs(den) < 1e-9 ? 0 : Math.max(-0.5, Math.min(0.5, 0.5 * (m - p) / den)); };
+    const fx = Math.abs(bx) < R ? par(sad(bx - 1, by), best, sad(bx + 1, by)) : 0, fy = Math.abs(by) < R ? par(sad(bx, by - 1), best, sad(bx, by + 1)) : 0;
+    return { x: bx + fx, y: by + fy, sad0: s0, sad: best };
+  }
+
+  // Spitze subpixelgenau: 1D-Profil der Differenzstärke entlang der Dartachse, Kante bei 40 % des Plateaus.
+  static refineTipProfile(ref, cur, w, h, tip, axis, o = {}) {
+    const L = Math.hypot(axis.x, axis.y); if (!(L > 0.5)) return null;
+    const ux = axis.x / L, uy = axis.y / L, sh = o.shift, hasShift = !!sh && (Math.abs(sh.x) > 0.15 || Math.abs(sh.y) > 0.15);
+    const rgb = !!(o.useRgb && ref.rgb && cur.rgb), sx = hasShift ? sh.x : 0, sy = hasShift ? sh.y : 0;
+    const val = (x, y) => {
+      if (x < 2 || y < 2 || x > w - 3 || y > h - 3) return 0;
+      if (!rgb) return Math.abs(DartLocator.bil(cur.g, 1, 0, w, h, x + sx, y + sy) - DartLocator.bil(ref.g, 1, 0, w, h, x, y));
+      let m = 0; for (let c = 0; c < 3; c++) m = Math.max(m, Math.abs(DartLocator.bil(cur.rgb, 3, c, w, h, x + sx, y + sy) - DartLocator.bil(ref.rgb, 3, c, w, h, x, y)));
+      return m;
+    };
+    const ts = [], ps = [];
+    for (let t = -14; t <= 6.001; t += 0.5) {
+      let s = 0; for (const off of [-1, 0, 1]) s += val(tip.x - ux * t - uy * off, tip.y - uy * t + ux * off);
+      ts.push(t); ps.push(s / 3);
+    }
+    const med = a => { const q = a.slice().sort((x, y) => x - y), m = q.length >> 1; return q.length ? (q.length % 2 ? q[m] : (q[m - 1] + q[m]) / 2) : 0; };
+    const A = med(ps.filter((_, i) => ts[i] >= -12 && ts[i] <= -5)), B = med(ps.filter((_, i) => ts[i] >= 3.5));
+    if (!(A - B >= 14)) return null;
+    const lvl = B + 0.4 * (A - B); let t0 = null;
+    for (let i = ts.findIndex(t => t >= -5); i > 0 && i < ps.length; i++) {
+      if (ps[i] < lvl) { t0 = ts[i - 1] + (ps[i - 1] - lvl) / Math.max(1e-6, ps[i - 1] - ps[i]) * 0.5; break; }
+    }
+    if (t0 === null) return null;
+    const maxS = o.maxShift ?? 1.5; if (Math.abs(t0) > 2 * maxS) return null;
+    const s = Math.max(-maxS, Math.min(maxS, t0));
+    return { tip: { x: tip.x - ux * s, y: tip.y - uy * s }, shift: s };
   }
 
   static dilate(m, w, h) {
@@ -2524,7 +2876,7 @@ class ScoreFeedback {
 const Dataset = {
   open() { return new Promise((ok, fail) => { const r = indexedDB.open('autodarts-dataset', 1); r.onupgradeneeded = () => r.result.createObjectStore('frames', { keyPath: 'id', autoIncrement: true }); r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); }); },
   async tx(mode, fn) { const db = await this.open(); return new Promise((ok, fail) => { const t = db.transaction('frames', mode), req = fn(t.objectStore('frames')); t.oncomplete = () => { db.close(); ok(req.result); }; t.onerror = () => fail(t.error); }); },
-  add(blob) { return this.tx('readwrite', st => st.add({ blob, t: Date.now() })); },
+  add(blob, meta) { return this.tx('readwrite', st => st.add({ blob, t: Date.now(), meta: meta || null })); },
   count() { return this.tx('readonly', st => st.count()); },
   all() { return this.tx('readonly', st => st.getAll()); },
   clear() { return this.tx('readwrite', st => st.clear()); },
@@ -2542,10 +2894,27 @@ const Dataset = {
     end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
     return new Blob([...parts, ...cd, end.buffer], { type: 'application/zip' });
   },
+  // YOLO-Rahmen um einen Dart (Spitze, Flight, Flight-Ende) + Rand, normiert auf Bildgröße.
+  bbox(d, w, h) {
+    const pts = [d.tip, d.flight, d.end].filter(p => p && isFinite(p.x) && isFinite(p.y)); if (pts.length < 2) return null;
+    const xs = pts.map(p => p.x), ys = pts.map(p => p.y), len = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), pad = Math.max(8, len * 0.2);
+    const x0 = Math.max(0, Math.min(...xs) - pad), x1 = Math.min(w, Math.max(...xs) + pad), y0 = Math.max(0, Math.min(...ys) - pad), y1 = Math.min(h, Math.max(...ys) + pad);
+    if (x1 - x0 < 4 || y1 - y0 < 4) return null;
+    return { xc: (x0 + x1) / 2 / w, yc: (y0 + y1) / 2 / h, w: (x1 - x0) / w, h: (y1 - y0) / h };
+  },
   async exportZip() {
-    const rows = await this.all(), files = [];
-    for (let i = 0; i < rows.length; i++) files.push({ name: `datasets/darts/images/${i % 5 === 4 ? 'val' : 'train'}/frame_${String(i + 1).padStart(4, '0')}.jpg`, data: new Uint8Array(await rows[i].blob.arrayBuffer()) });
-    files.push({ name: 'datasets/darts/data.yaml', data: new TextEncoder().encode('path: .\ntrain: images/train\nval: images/val\nnames:\n  0: dart\n') });
+    const rows = await this.all(), files = [], enc = new TextEncoder();
+    for (let i = 0; i < rows.length; i++) {
+      const split = i % 5 === 4 ? 'val' : 'train', nm = `frame_${String(i + 1).padStart(4, '0')}`, m = rows[i].meta;
+      files.push({ name: `datasets/darts/images/${split}/${nm}.jpg`, data: new Uint8Array(await rows[i].blob.arrayBuffer()) });
+      if (m && Array.isArray(m.darts) && m.w && m.h) {
+        const lines = [];
+        for (const d of m.darts) { const bb = this.bbox(d, m.w, m.h); if (bb) lines.push(`0 ${bb.xc.toFixed(6)} ${bb.yc.toFixed(6)} ${bb.w.toFixed(6)} ${bb.h.toFixed(6)}`); }
+        files.push({ name: `datasets/darts/labels/${split}/${nm}.txt`, data: enc.encode(lines.join('\n') + (lines.length ? '\n' : '')) });
+        files.push({ name: `datasets/darts/meta/${nm}.json`, data: enc.encode(JSON.stringify(m, null, 1)) });
+      }
+    }
+    files.push({ name: 'datasets/darts/data.yaml', data: enc.encode('path: .\ntrain: images/train\nval: images/val\nnames:\n  0: dart\n') });
     return this.zip(files);
   }
 };
@@ -2560,6 +2929,7 @@ class AutoDartsEngine {
     this._driftLastCheck = 0; this._driftRunning = false; this._driftVotes = 0;
     this.isVideoFileMode = false; this.isScreenshotMode = false; this.activeMedia = null; this.lsKey = LS_KEY;
     this.overlayResizeObserver = null;
+    this.dartStats = new DartStats(this.cfg.physics); this._poseCache = null; this._fixedFRel = null; this._refAcc = null; this._refAvgDone = null; this._refAccT = 0;
     this.turnDarts = []; this.turnComplete = false; this.emptyRef = null; this.emptyRefFull = null; this.refFull = null; this.dartSeq = 0; this.shotPoint = null;
     this.refDescription = { type: 'none', text: 'Kein Referenzbild aktiv', meta: 'Warte auf Kamerabild & Kalibrierung', updatedAt: null };
     this.motion = new MotionDetector(this.cfg.motion);
@@ -2697,7 +3067,7 @@ class AutoDartsEngine {
   applyHomography(H) {
     const Hi = Homography.invert(H);
     if (!Hi) throw new Error('Homographie nicht invertierbar');
-    this.H = H; this.Hinv = Hi;
+    this.H = H; this.Hinv = Hi; this._poseCache = null; this._fixedFRel = null;
     this.motion.roi = null;
   }
 
@@ -2922,6 +3292,7 @@ class AutoDartsEngine {
         break;
       case 'armed': {
         if (ratio > m.startRatio || refRatio > m.refRatio) { this.state = 'moving'; this.still = 0; if (!this.turnComplete) this.setStatus('Bewegung …'); }
+        else this.accumulateReference(mediaSource);
         break;
       }
       case 'moving':
@@ -2968,32 +3339,143 @@ class AutoDartsEngine {
     return { box: { x0: (x0 - mg) * sx, y0: (y0 - mg) * sy, x1: (x1 + 1 + mg) * sx, y1: (y1 + 1 + mg) * sy }, seed: { x: (cx / blob.length + .5) * sx, y: (cy / blob.length + .5) * sy } };
   }
 
+  // Kamerapose für die aktuelle Kalibrierung (Brennweite wird einmal bestimmt und dann festgehalten).
+  getPose(w, h) {
+    if (!this.Hinv || !this.camSize) return null;
+    const c = this._poseCache; if (c && c.Hinv === this.Hinv && c.w === w && c.h === h) return c.pose;
+    const sc = w / this.camSize.w, Hs = this.Hinv.map((r, i) => (i < 2 ? r.map(v => v * sc) : r.slice()));
+    if (!this._fixedFRel) this._fixedFRel = DartPhysics.estimateF(Hs, w, h) / w;
+    const pose = DartPhysics.pose(Hs, w, h, this._fixedFRel * w);
+    this._poseCache = { Hinv: this.Hinv, w, h, pose };
+    return pose;
+  }
+
+  // Steckwinkel-Plausibilität, Spitze/Flight-Korrektur und Tiefenkorrektur für einen Treffer.
+  attachPhysics(loc) {
+    const P = this.cfg.physics;
+    if (!P || !P.enabled || !loc || loc.source === 'coarse' || !loc.flightEnd || !loc.fullW) return loc;
+    try {
+      const pose = this.getPose(loc.fullW, loc.fullH); if (!pose) return loc;
+      const sc = loc.fullW / this.camSize.w, toPx = p => { const u = this.undist(p); return { x: u.x * sc, y: u.y * sc }; };
+      const Lmm = this.dartStats.lengthMm(), tol = this.dartStats.tol(), Lu = Lmm / MM_PER_UNIT, dU = (P.depthMm || 0) / MM_PER_UNIT;
+      const ev = (tip, end) => DartPhysics.evaluate(pose, toPx(tip), toPx(end), Lu, P, tol, dU);
+      let A = ev(loc.tip, loc.flightEnd);
+      if (A && !A.plausible && !loc.compact) {
+        const B = ev(loc.flightEnd, loc.tip);
+        if (B && B.plausible && !B.soft) {
+          const t = loc.tip; loc.tip = loc.flightEnd; loc.flightEnd = t; loc.flight = t;
+          if (loc.axis) loc.axis = { x: -loc.axis.x, y: -loc.axis.y };
+          loc.swapped = true; loc.unsure = true; loc.conf *= 0.8; A = B;
+          console.info('[Physik] Spitze und Flight vertauscht (ursprüngliche Zuordnung hätte unmöglichen Steckwinkel ergeben)');
+        }
+      }
+      if (!A) return loc;
+      loc.physics = { plausible: A.plausible, soft: !!A.soft, reason: A.reason || '', Lmm: Math.round(Lmm), n: this.dartStats.n, LneedMm: A.LneedMm ? Math.round(A.LneedMm) : null };
+      if (isFinite(A.thetaDeg)) { loc.tiltDeg = A.thetaDeg; loc.tiltDx = A.dx; loc.tiltDy = A.dy; }
+      if (A.board0 && A.boardD) {
+        const cx = A.boardD.x - A.board0.x, cy = A.boardD.y - A.board0.y;
+        if (isFinite(cx) && isFinite(cy) && Math.hypot(cx, cy) < 6) { const u = this.undist(loc.tip), b0 = Homography.apply(this.H, u.x, u.y); loc.boardTip = { x: b0.x + cx, y: b0.y + cy }; loc.depthShiftMm = Math.hypot(cx, cy) * MM_PER_UNIT; }
+      }
+      if (!A.plausible) { loc.implausible = true; loc.unsure = true; loc.conf *= 0.5; }
+    } catch (e) { console.warn('Physikprüfung übersprungen', e); }
+    return loc;
+  }
+
+  // Sichtbare Dartlänge automatisch lernen (nur aus sauberen, annähernd senkrecht steckenden Darts).
+  learnLength(loc) {
+    const P = this.cfg.physics;
+    if (!P || !P.enabled || !P.learnLength || !loc || !loc.physics || !loc.physics.plausible || loc.physics.soft || loc.unsure || loc.compact || loc.swapped) return;
+    if (loc.source !== 'full-pose-axis' || !(loc.D >= 30) || !(loc.conf >= 0.55) || !(loc.ext >= 25) || !loc.axis || loc.ndx == null || !loc.flightEnd) return;
+    if (Math.abs(loc.axis.x * loc.ndx + loc.axis.y * loc.ndy) < 0.75) return;
+    try {
+      const pose = this.getPose(loc.fullW, loc.fullH); if (!pose) return;
+      const sc = loc.fullW / this.camSize.w, toPx = p => { const u = this.undist(p); return { x: u.x * sc, y: u.y * sc }; };
+      const r = DartPhysics.lengthAlongNormal(pose, toPx(loc.tip), toPx(loc.flightEnd), (P.depthMm || 0) / MM_PER_UNIT);
+      if (!r || r.dist > 0.3 * r.h) return;
+      const mm = r.h * MM_PER_UNIT;
+      if (this.dartStats.add(mm)) console.info(`[Dartlänge] Probe ${mm.toFixed(0)} mm · gelernt ${this.dartStats.lengthMm().toFixed(0)} mm (${this.dartStats.n} Würfe)`);
+    } catch (e) { console.warn('Längenlernen übersprungen', e); }
+  }
+
+  // Sehstrahlen dieser Kamera für die Mehrkamera-Triangulation (gemeinsames Board-Koordinatensystem).
+  triData(res) {
+    try {
+      if (!res || !res.cam || !res.camEnd || !res.fullW || !this.H) return null;
+      const pose = this.getPose(res.fullW, res.fullH); if (!pose) return null;
+      const sc = res.fullW / this.camSize.w, toPx = p => { const u = this.undist(p); return { x: u.x * sc, y: u.y * sc }; };
+      return MultiCam.detection(pose, toPx(res.cam), toPx(res.camEnd), { conf: res.confidence });
+    } catch (e) { return null; }
+  }
+
+  // Referenzbild im ruhigen Zustand aus mehreren Frames mitteln (weniger Sensorrauschen im Differenzbild).
+  accumulateReference(media) {
+    const R = this.cfg.refine || {}, rf = this.refFull;
+    if (R.refAverage === false || !rf || !rf.rgb || rf === this._refAvgDone) return;
+    const now = Date.now(); if (now - (this._refAccT || 0) < 220) return; this._refAccT = now;
+    const f = this.motion.grabFull(media); if (f.w !== rf.w || f.h !== rf.h || !f.rgb) return;
+    const len = rf.rgb.length; let dsum = 0, dn = 0;
+    for (let i = 0; i < len; i += 61) { dsum += Math.abs(f.rgb[i] - rf.rgb[i]); dn++; }
+    if (dsum / Math.max(1, dn) > 6) { this._refAcc = null; return; }
+    let acc = this._refAcc;
+    if (!acc || acc.base !== rf) { acc = this._refAcc = { base: rf, n: 1, sum: new Uint16Array(len) }; for (let i = 0; i < len; i++) acc.sum[i] = rf.rgb[i]; }
+    for (let i = 0; i < len; i++) acc.sum[i] += f.rgb[i];
+    acc.n++;
+    if (acc.n >= 4) {
+      const n = acc.n, rgb = new Uint8Array(len), g = new Uint8Array(rf.w * rf.h);
+      for (let i = 0; i < len; i++) rgb[i] = (acc.sum[i] + (n >> 1)) / n;
+      for (let p = 0, j = 0; p < g.length; p++, j += 3) g[p] = (rgb[j] * 77 + rgb[j + 1] * 150 + rgb[j + 2] * 29) >> 8;
+      const nr = { g, w: rf.w, h: rf.h, rgb, averaged: n };
+      if (this.emptyRefFull === rf) this.emptyRefFull = nr;
+      this.refFull = nr; this._refAvgDone = nr; this._refAcc = null;
+    }
+  }
+
   async multiFrame(loc, blob) {
     if (!loc || loc.source === 'coarse') return loc;
-    const all = [loc];
-    for (let k = 0; k < 3; k++) {
-      await new Promise(r => setTimeout(r, 60));
+    const R = this.cfg.refine || {}, n = Math.max(2, R.multiFrames ?? 6), dt = R.multiIntervalMs ?? 50;
+    const wait = ms => new Promise(r => setTimeout(r, ms)), all = [];
+    await wait(R.multiSettleMs ?? 100); // Einschlag-Zittern abklingen lassen
+    for (let k = 0; k < n; k++) {
+      if (k) await wait(dt);
       try { const l2 = this.locateDart(blob, this.motion.grabFull(this.video)); if (l2 && l2.source !== 'coarse') all.push(l2); } catch (_) {}
     }
-    if (all.length < 2) return loc;
+    if (!all.length) return this.attachPhysics(loc);
     const med = a => { const q = a.slice().sort((x, y) => x - y), m = q.length >> 1; return q.length % 2 ? q[m] : (q[m - 1] + q[m]) / 2; };
-    const tip = { x: med(all.map(l => l.tip.x)), y: med(all.map(l => l.tip.y)) }, fl = all.filter(l => l.flight);
-    const spread = Math.max(...all.map(l => Math.hypot(l.tip.x - tip.x, l.tip.y - tip.y))), stable = spread <= Math.max(2, this.camSize.w * 0.004);
-    return { ...loc, tip, flight: fl.length ? { x: med(fl.map(l => l.flight.x)), y: med(fl.map(l => l.flight.y)) } : loc.flight,
-      conf: stable ? Math.min(0.98, loc.conf + 0.05 * (all.length - 1)) : loc.conf * 0.8, unsure: loc.unsure || !stable, frames: all.length, spread };
+    const mp = (arr, key) => ({ x: med(arr.map(l => l[key].x)), y: med(arr.map(l => l[key].y)) });
+    let tip = mp(all, 'tip');
+    const tolPx = Math.max(3, this.camSize.w * 0.008), keep = all.filter(l => Math.hypot(l.tip.x - tip.x, l.tip.y - tip.y) <= tolPx), use = keep.length >= 2 ? keep : all;
+    tip = mp(use, 'tip');
+    const fl = use.filter(l => l.flight), fe = use.filter(l => l.flightEnd);
+    const spread = Math.max(...use.map(l => Math.hypot(l.tip.x - tip.x, l.tip.y - tip.y))), stable = use.length >= 2 && spread <= Math.max(2, this.camSize.w * 0.004);
+    const cm = med(use.map(l => l.conf)), base = use[0];
+    const merged = { ...base, tip, flight: fl.length ? mp(fl, 'flight') : base.flight, flightEnd: fe.length ? mp(fe, 'flightEnd') : base.flightEnd,
+      conf: stable ? Math.min(0.98, cm + 0.05 * (use.length - 1)) : cm * 0.8, unsure: use.filter(l => l.unsure).length > use.length / 2 || !stable, frames: all.length, spread };
+    return this.attachPhysics(merged);
   }
 
   locateDart(blob, cur) {
-    const ref = this.refFull;
+    const ref = this.refFull, R = this.cfg.refine || {};
     if (ref && ref.w === cur.w && ref.h === cur.h) {
       const { box, seed } = this.blobBox(blob, cur), sc = cur.w / this.camSize.w;
       const Hs = this.Hinv.map((r, i) => (i < 2 ? r.map(v => v * sc) : r.slice()));
       const sU = this.undist({ x: seed.x / sc, y: seed.y / sc }), bs = Homography.apply(this.H, sU.x, sU.y);
       const nd = DartLocator.normalDirection(Hs, cur.w, cur.h, bs.x, bs.y);
-      const r = DartLocator.analyze(ref.g, cur.g, cur.w, cur.h, box, { seed, center: Homography.apply(Hs, BOARD.cx, BOARD.cy), normalDir: nd });
+      const useRgb = R.rgbDiff !== false && !!ref.rgb && !!cur.rgb;
+      let shift = null;
+      if (R.shiftComp !== false) { try { shift = DartLocator.estimateShift(ref.g, cur.g, cur.w, cur.h, box); } catch (_) {} }
+      const aopts = { seed, center: Homography.apply(Hs, BOARD.cx, BOARD.cy), normalDir: nd, axisPca: R.axisPca !== false, hysteresis: R.hysteresis !== false, shift, minThreshold: useRgb ? 18 : 16 };
+      if (useRgb) { aopts.refRgb = ref.rgb; aopts.curRgb = cur.rgb; }
+      const r = DartLocator.analyze(ref.g, cur.g, cur.w, cur.h, box, aopts);
       if (r) {
+        let tipP = r.tip, subpx = 0;
+        const axLen = Math.hypot(r.flightEnd.x - r.tip.x, r.flightEnd.y - r.tip.y);
+        if (R.subpixelTip !== false && !r.compact && axLen >= 20) {
+          try { const rr = DartLocator.refineTipProfile(ref, cur, cur.w, cur.h, r.tip, r.axis, { shift, useRgb, maxShift: R.subpixelMaxPx ?? 1.5 }); if (rr) { tipP = rr.tip; subpx = rr.shift; } } catch (_) {}
+        }
         const frontal = !!nd && nd.ang < 20;
-        return { tip: { x: r.tip.x / sc, y: r.tip.y / sc }, flight: { x: r.flight.x / sc, y: r.flight.y / sc }, conf: r.conf, unsure: r.conf < 0.5 || r.compact || frontal || r.ambiguous, frontal, D: nd ? nd.ang : 0, cameraSide: nd?.cameraSide || 'unknown', cameraBoardX: nd?.cameraBoardX ?? null, ext: r.elong, source: nd ? 'full-pose-axis' : 'full-axis' };
+        return { tip: { x: tipP.x / sc, y: tipP.y / sc }, flight: { x: r.flight.x / sc, y: r.flight.y / sc }, flightEnd: { x: r.flightEnd.x / sc, y: r.flightEnd.y / sc },
+          axis: r.axis, ndx: nd ? nd.x : null, ndy: nd ? nd.y : null, compact: !!r.compact, fullW: cur.w, fullH: cur.h, subpx, shiftPx: shift ? Math.hypot(shift.x, shift.y) : 0,
+          conf: r.conf, unsure: r.conf < 0.5 || r.compact || frontal || r.ambiguous, frontal, D: nd ? nd.ang : 0, cameraSide: nd?.cameraSide || 'unknown', cameraBoardX: nd?.cameraBoardX ?? null, ext: r.elong, source: nd ? 'full-pose-axis' : 'full-axis' };
       }
     }
     const center = Homography.apply(this.Hinv, BOARD.cx, BOARD.cy);
@@ -3117,39 +3599,62 @@ class AutoDartsEngine {
       this.reference = g; this.refFull = cur; this.state = 'armed'; this.setStatus('Aufnahme beendet'); return;
     }
 
-    const loc = await this.multiFrame(this.locateDart(blobs[0], cur), blobs[0]);
+    // Bis zu 3 ausreichend große Kandidaten prüfen; physikalisch unmögliche Steckwinkel werden übergangen.
+    let loc = null;
+    for (const bl of blobs.slice(0, 3)) {
+      if (loc && bl.length < 0.25 * blobs[0].length) break;
+      let l = null;
+      try { l = await this.multiFrame(this.locateDart(bl, cur), bl); } catch (e) { console.warn('Dart-Lokalisierung übersprungen', e); }
+      if (!l) continue;
+      if (!loc) loc = l;
+      if (!l.implausible) { loc = l; break; }
+      console.info(`[Physik] Kandidat verworfen: ${l.physics?.reason || 'unplausibel'}` + (l.tiltDeg != null ? ` (Steckwinkel ${l.tiltDeg.toFixed(0)}°)` : '') + (l.physics?.LneedMm ? ` (nötige Länge ${l.physics.LneedMm} mm)` : ''));
+    }
     if (!loc) {
       this.reference = g; this.refFull = cur; this.state = 'armed';
       this.setStatus('Bereit (Objekt gefiltert)'); return;
     }
+    if (loc.implausible && this.cfg.physics?.rejectHard) {
+      this.reference = g.slice(); this.refFull = cur; this.state = 'armed';
+      this.setStatus('Bereit (Steckwinkel unmöglich)'); this.emit('detect-failed', { tip: loc.tip, reason: 'steckwinkel' }); return;
+    }
 
-    const tipU = this.undist(loc.tip), b = Homography.apply(this.H, tipU.x, tipU.y);
+    const tipU = this.undist(loc.tip), b0 = Homography.apply(this.H, tipU.x, tipU.y);
+    const bOff = loc.boardTip ? { x: loc.boardTip.x - b0.x, y: loc.boardTip.y - b0.y } : { x: 0, y: 0 }, b = { x: b0.x + bOff.x, y: b0.y + bOff.y };
     const res = Scoring.fromBoard(b.x, b.y, this.cfg.radii);
-    // Lokale Unsicherheit wird in 9 gewichteten Nachbarproben auf die Trefferzone übertragen.
-    // Das ändert nicht stillschweigend den Treffer, sondern markiert Grenzfälle als unsicher.
+    // Lokale Unsicherheit wird in 9 gewichteten Nachbarproben auf die Trefferzone übertragen. Der Fehler ist entlang
+    // der Dartachse (Tiefenrichtung der Einzelkamera) größer als quer dazu.
     const sigmaSrc = Math.max(0.35, Math.min(3, (loc.spread || 0) * 0.5 + (1 - (loc.conf || 0.3)) * 1.2));
+    const U = this.cfg.uncertainty || {}, ax = loc.axis, axL = ax ? Math.hypot(ax.x, ax.y) : 0, aniso = U.anisotropic !== false && axL > 0.5;
+    const sa = aniso ? sigmaSrc * 1.6 : sigmaSrc, sp = aniso ? sigmaSrc * 0.8 : sigmaSrc, ex = aniso ? ax.x / axL : 1, ey = aniso ? ax.y / axL : 0;
     const axis = [-1, 0, 1], weights = [1, 2, 1], votes = new Map(); let voteTotal = 0;
     for (let iy = 0; iy < 3; iy++) for (let ix = 0; ix < 3; ix++) {
-      const wt = weights[ix] * weights[iy], pu = this.undist({ x: loc.tip.x + axis[ix] * sigmaSrc, y: loc.tip.y + axis[iy] * sigmaSrc });
-      const pb = Homography.apply(this.H, pu.x, pu.y), candidate = Scoring.fromBoard(pb.x, pb.y, this.cfg.radii);
+      const wt = weights[ix] * weights[iy], da = axis[ix] * sa, dp = axis[iy] * sp;
+      const pu = this.undist({ x: loc.tip.x + ex * da - ey * dp, y: loc.tip.y + ey * da + ex * dp });
+      const pb = Homography.apply(this.H, pu.x, pu.y), candidate = Scoring.fromBoard(pb.x + bOff.x, pb.y + bOff.y, this.cfg.radii);
       votes.set(candidate.label, (votes.get(candidate.label) || 0) + wt); voteTotal += wt;
     }
     const scoreProbability = (votes.get(res.label) || 0) / Math.max(1, voteTotal);
     res.scoreProbability = scoreProbability;
     res.scoreAlternatives = [...votes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([label, wt]) => ({ label, probability: wt / voteTotal }));
+    res.wireMm = Scoring.wireDistance(b.x, b.y, this.cfg.radii) * MM_PER_UNIT;
+    if (res.wireMm < (U.wireHalfMm ?? 0.5)) { res.onWire = true; loc.unsure = true; }
     if (scoreProbability < 0.68) { loc.unsure = true; loc.conf *= scoreProbability; }
 
     this.reference = g.slice(); this.refFull = cur; this.state = 'armed';
     if (!isFinite(res.board.r) || res.board.r > m.maxScoreRadius) { this.setStatus('Bereit'); this.emit('detect-failed', { tip: loc.tip }); return; }
 
-    const dart = { id: ++this.dartSeq, tip: loc.tip, flight: loc.flight, label: res.label, unsure: loc.unsure, conf: loc.conf };
+    const dart = { id: ++this.dartSeq, tip: loc.tip, flight: loc.flight, label: res.label, unsure: loc.unsure, conf: loc.conf, flightEnd: loc.flightEnd || null, board: { x: b.x, y: b.y }, points: res.points, tiltDeg: loc.tiltDeg ?? null };
     Object.assign(res, { cam: { x: loc.tip.x, y: loc.tip.y }, flight: loc.flight, confidence: loc.conf, source: loc.source, unsure: loc.unsure, dartId: dart.id, D: loc.D, cameraSide: loc.cameraSide || 'unknown', cameraBoardX: loc.cameraBoardX ?? null, ext: loc.ext });
     if (loc.flight) {
       const fU = this.undist(loc.flight), bf = Homography.apply(this.H, fU.x, fU.y);
       if (isFinite(bf.x) && isFinite(bf.y)) res.boardFlight = { x: bf.x, y: bf.y };
     }
+    Object.assign(res, { camEnd: loc.flightEnd || null, fullW: loc.fullW || null, fullH: loc.fullH || null, tiltDeg: loc.tiltDeg ?? null, dartLengthMm: loc.physics?.Lmm ?? null, physicsPlausible: loc.physics ? loc.physics.plausible : null, depthShiftMm: loc.depthShiftMm ?? null, tipSubpx: loc.subpx ?? 0, camShiftPx: loc.shiftPx ?? 0 });
     this.turnDarts.push(dart); this.drawMarks();
     console.info(`[Erkennung] ${res.label} · Sicherheit ${Math.round(loc.conf * 100)} % · Quelle ${loc.source}` + (loc.D != null ? ` · Blickwinkel ${Math.round(loc.D)}°` : '') + (loc.unsure ? ' · unsicher' : '') + (loc.frames ? ` · ${loc.frames} Frames, Streuung ${loc.spread.toFixed(1)} px` : ''));
+    console.info(`[Physik] ` + (loc.tiltDeg != null ? `Steckwinkel ${loc.tiltDeg.toFixed(0)}°` : 'kein Steckwinkel') + (loc.physics ? ` · ${loc.physics.plausible ? (loc.physics.soft ? 'ungewöhnlich' : 'plausibel') : 'UNMÖGLICH (' + loc.physics.reason + ')'} · Dartlänge ${loc.physics.Lmm} mm (${loc.physics.n} gelernt)` : '') + (loc.depthShiftMm ? ` · Tiefenkorrektur ${loc.depthShiftMm.toFixed(1)} mm` : '') + (loc.subpx ? ` · Spitze ${loc.subpx > 0 ? '+' : ''}${loc.subpx.toFixed(1)} px` : '') + (loc.shiftPx > 0.3 ? ` · Kamerawackeln ${loc.shiftPx.toFixed(1)} px` : '') + (res.onWire ? ` · Draht-Nähe ${res.wireMm.toFixed(2)} mm` : ''));
+    this.learnLength(loc);
     const n = this.turnDarts.length;
     this.updateReferenceInfo(
       'dart',
@@ -3479,6 +3984,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (bf && Math.hypot(bf.x - res.board.x, bf.y - res.board.y) > 0.5) deg = Math.atan2(bf.y - res.board.y, bf.x - res.board.x) * 180 / Math.PI;
           const dEl = createDartArrowSvg(NS, res.board.x + 10, res.board.y + 10, g.children.length, deg);
           if (res.dartId != null) dEl.dataset.dartId = res.dartId;
+          if (res.clusterId != null) dEl.dataset.cluster = res.clusterId;
           dEl.dataset.born = Date.now();
           g.appendChild(dEl);
           while (g.children.length > 3) g.removeChild(g.firstChild);   // nie mehr als 3 Darts sichtbar
@@ -3505,13 +4011,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     let lastActiveSlot = slots[0];
     const activeSlots = () => slots.filter(s => s.enabled);
 
-    const dsCount = $('ds-count'), updDs = async () => { try { dsCount.textContent = `Datensatz: ${await Dataset.count()} Bilder`; } catch (_) {} };
+    const dsCount = $('ds-count'), dsCountMain = $('ds-count-main');
+    const updDs = async () => { try { const n = await Dataset.count(); dsCount.textContent = `Datensatz: ${n} Bilder`; dsCountMain.textContent = `${n} ${n === 1 ? 'Bild' : 'Bilder'} im Datensatz`; } catch (_) {} };
     updDs();
-    bindEvent('ds-export', 'click', async () => {
+    const exportDs = async () => {
       if (!(await Dataset.count())) { alert('Noch keine Bilder gespeichert.'); return; }
       const b = await Dataset.exportZip(), u = URL.createObjectURL(b), a = document.createElement('a');
       a.href = u; a.download = 'darts-dataset.zip'; a.click(); URL.revokeObjectURL(u);
-    });
+    };
+    bindEvent('ds-export', 'click', exportDs);
+    bindEvent('ds-export-main', 'click', exportDs);
     bindEvent('ds-clear', 'click', async () => { if (confirm('Alle gespeicherten Trainingsbilder löschen?')) { await Dataset.clear(); updDs(); } });
 
     const pips = $('turn-pips'), turnText = $('turn-text'), turnHud = $('turn-hud');
@@ -3590,6 +4099,69 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('board-throw-count').textContent = `${list.querySelectorAll('.throw-row').length} Würfe`;
     }
 
+    // ── Datensatz: Nach 3 erkannten Darts wird der Kamerabild-Frame samt Labels automatisch gespeichert ──
+    const dsAuto = $('ds-auto'), dsFlash = $('ds-flash'); let dsFlashTimer = null;
+    try { dsAuto.checked = localStorage.getItem('dartly_ds_auto') !== '0'; } catch (_) {}
+    bindEvent('ds-auto', 'change', () => { try { localStorage.setItem('dartly_ds_auto', dsAuto.checked ? '1' : '0'); } catch (_) {} });
+    function dsMsg(text, bad) { dsFlash.textContent = text; dsFlash.className = 'ds-flash' + (bad ? ' bad' : ''); clearTimeout(dsFlashTimer); dsFlashTimer = setTimeout(() => { dsFlash.textContent = ''; }, 4000); }
+    async function captureDataset(slot, engine, darts) {
+      if (!dsAuto.checked || engine.isScreenshotMode || !darts || !darts.length) return;
+      const now0 = Date.now(); if (now0 - (slot._dsLast || 0) < 4000) return; slot._dsLast = now0;
+      await new Promise(r => setTimeout(r, 250));   // Hand/Zittern abwarten; nur speichern, wenn die Darts noch stecken
+      if (!engine.turnComplete || engine.turnDarts.length < darts.length) return;
+      const v = engine.video; if (!v || !v.videoWidth || v.readyState < 2) return;
+      try {
+        const sc = Math.min(1, 2560 / v.videoWidth), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc);
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(v, 0, 0, w, h);
+        const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
+        const k = w / engine.camSize.w, pt = p => (p ? { x: +(p.x * k).toFixed(1), y: +(p.y * k).toFixed(1) } : null);
+        const meta = { camera: slot.name, t: Date.now(), w, h, triangulation: tri.on, dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
+          darts: engine.turnDarts.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd),
+            board: d.board ? { x: +d.board.x.toFixed(2), y: +d.board.y.toFixed(2) } : null, tiltDeg: d.tiltDeg != null ? +d.tiltDeg.toFixed(1) : null })) };
+        await Dataset.add(blob, meta); await updDs(); dsMsg(`✓ Frame gespeichert (${slot.name})`);
+      } catch (e) { console.warn('Datensatz: Frame konnte nicht gespeichert werden', e); dsMsg('Frame konnte nicht gespeichert werden', true); }
+    }
+
+    // ── Kamerasystem: Triangulation über alle aktiven Kameras (gleicher Dart aus mehreren Kameras → ein Treffer) ──
+    const tri = { on: false, clusters: [], seq: 0, windowMs: 2000, matchUnits: 14, axisWeight: 0.5, last: '' };
+    const triToggle = $('tri-cams'), triStatus = $('tri-status');
+    try { tri.on = triToggle.checked = localStorage.getItem('dartly_tri') === '1'; } catch (_) {}
+    const paintTri = () => { triStatus.textContent = !tri.on ? 'Aus – jede Kamera zählt einzeln' : (tri.last || (activeSlots().length < 2 ? 'An – es ist nur 1 Kamera aktiv' : 'An – wartet auf Treffer')); };
+    bindEvent('tri-cams', 'change', ev => { tri.on = ev.target.checked; tri.clusters = []; tri.last = ''; try { localStorage.setItem('dartly_tri', tri.on ? '1' : '0'); } catch (_) {} paintTri(); });
+    paintTri();
+    function triHit(slot, engine, res) {
+      const now = Date.now();
+      tri.clusters = tri.clusters.filter(c => now - c.t0 < tri.windowMs + 1500);
+      const entry = { slot, res, det: engine.triData(res) };
+      let cl = tri.clusters.find(c => now - c.t0 < tri.windowMs && !c.members.some(m => m.slot === slot) && Math.hypot(c.pos.x - res.board.x, c.pos.y - res.board.y) < tri.matchUnits);
+      if (!cl) { cl = { id: ++tri.seq, t0: now, members: [], pos: { x: res.board.x, y: res.board.y }, row: null, last: null }; tri.clusters.push(cl); }
+      cl.members.push(entry);
+      const n = cl.members.length, dets = cl.members.filter(m => m.det), P = engine.cfg.physics || {};
+      let out = res, label = slot.name;
+      if (n > 1) {
+        const cf = m => Math.max(0.15, Math.min(1, m.res.confidence || 0.4)), meanConf = cl.members.reduce((s, m) => s + cf(m), 0) / n;
+        const f = dets.length >= 2 ? MultiCam.fuse(dets.map(m => ({ ...m.det, conf: cf(m) })), { depthU: (P.depthMm || 0) / MM_PER_UNIT, axisWeight: tri.axisWeight }) : null;
+        let fx, fy, spread, method;
+        if (f) { fx = f.x; fy = f.y; spread = f.spreadMm; method = f.method; }
+        else { const sw = cl.members.reduce((s, m) => s + cf(m), 0); fx = cl.members.reduce((s, m) => s + m.res.board.x * cf(m), 0) / sw; fy = cl.members.reduce((s, m) => s + m.res.board.y * cf(m), 0) / sw;
+          spread = Math.max(...cl.members.map(m => Math.hypot(m.res.board.x - fx, m.res.board.y - fy))) * MM_PER_UNIT; method = 'Mittelwert (ohne Strahlen)'; }
+        out = Scoring.fromBoard(fx, fy, engine.cfg.radii);
+        Object.assign(out, { fused: true, triangulated: !!f, cameras: n, cam: res.cam, boardFlight: res.boardFlight, dartId: res.dartId, cameraAgreement: spread,
+          confidence: Math.max(0, Math.min(0.99, meanConf * Math.exp(-spread / 12) + 0.08 * (n - 1))), triMethod: method, tiltDeg: (f && f.tiltDeg != null) ? f.tiltDeg : res.tiltDeg, dartLengthMm: f && f.lengthMm ? f.lengthMm : res.dartLengthMm });
+        label = `Triangulation · ${n} Kameras`;
+        if (f && f.lengthMm && f.q >= 0.5 && f.tiltDeg != null && f.tiltDeg < 30 && engine.dartStats && engine.dartStats.add(f.lengthMm)) console.info(`[Dartlänge] aus Triangulation ${f.lengthMm.toFixed(0)} mm · gelernt ${engine.dartStats.lengthMm().toFixed(0)} mm (${engine.dartStats.n} Würfe)`);
+        console.info(`[Triangulation] ${out.label} · ${n} Kameras · ${method} · Streuung ${spread.toFixed(1)} mm` + (f && f.axisMm != null ? ` · Achse ${f.axisMm.toFixed(1)} mm` : '') + (f && f.tiltDeg != null ? ` · Steckwinkel ${f.tiltDeg.toFixed(0)}°` : '') + (f && f.lengthMm ? ` · Länge ${f.lengthMm.toFixed(0)} mm` : ''));
+        tri.last = `${n} Kameras · ${method} · Streuung ${spread.toFixed(1)} mm`; paintTri();
+      }
+      if (cl.row) {
+        cl.row.remove(); total -= cl.last.points; turnSum -= cl.last.points;
+        boardSvgs.forEach(svg => { const g = svg && $(svg.id + '-darts'); if (g) g.querySelectorAll(`.dart-pos[data-cluster="${cl.id}"]`).forEach(x => x.remove()); });
+      }
+      out.clusterId = cl.id;
+      markOnBoard(out); recordHit(out, label);
+      cl.row = list.firstElementChild; cl.last = out; cl.pos = { x: out.board.x, y: out.board.y };
+    }
+
     const active = slots.map(slot => {
       const engine = new AutoDartsEngine({
         container: slot.container,
@@ -3598,6 +4170,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         panelHost: slot.panelHost,
         confirmAuto: false,
         onHit: res => {
+          if (tri.on && res.board) { triHit(slot, engine, res); return; }
           if (fuse.on && res.board) {
             const now = Date.now();
             fuse.recent = fuse.recent.filter(x => now - x.t < 700);
@@ -3647,8 +4220,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const complete = ts.some(e => e.turnComplete);
         paintTurn({ count, max: m, complete });
       });
-      engine.on('turn-complete', () => {
+      engine.on('turn-complete', info => {
         /* keine feste Pause mehr: die Aufnahme endet, sobald die Kamera die Entnahme der Darts erkennt */
+        captureDataset(slot, engine, (info && info.darts) || engine.turnDarts.slice());
       });
       engine.on('turn-reset', () => {
         const anyComplete = turnSlots().some(e => e.turnComplete);
@@ -3666,6 +4240,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return engine;
     });
     const engines = active;
+    const sharedStats = engines[0].dartStats; engines.forEach(e => { e.dartStats = sharedStats; });   // alle Kameras sehen dieselben Darts → eine gemeinsame Dartlänge
 
     // Trefferbild immer synchron zum Kamerabild: nur Darts anzeigen, die eine Kamera noch als stecken verfolgt
     function syncBoardWithCameras() {
@@ -3782,6 +4357,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           audio: false
         });
         slot.localStream = stream;
+        try { lockCameraExposure(stream); } catch (_) {}
         slot.camStatus.textContent = 'USB / Lokal';
         slot.pairStatus.textContent = 'Lokale Kamera';
         lastActiveSlot = slot;
@@ -3790,6 +4366,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         slot.camStatus.textContent = 'Fehler';
         alert(`${slot.name}: Kamera konnte nicht gestartet werden (${e.message}).`);
       }
+    }
+
+    // Belichtung/Fokus/Weißabgleich nach kurzer Einlaufzeit einfrieren (nur wenn der Browser es unterstützt):
+    // stabilere Differenzbilder. Bei Handy-Streams gehört derselbe Block in die Sender-Seite.
+    function lockCameraExposure(stream) {
+      const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+      if (!track || !track.getCapabilities) return;
+      setTimeout(async () => {
+        try {
+          const caps = track.getCapabilities(), st = track.getSettings(), adv = {};
+          if (caps.exposureMode && caps.exposureMode.includes('manual')) { adv.exposureMode = 'manual'; if (caps.exposureTime && st.exposureTime) adv.exposureTime = st.exposureTime; if (caps.iso && st.iso) adv.iso = st.iso; }
+          if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes('manual')) { adv.whiteBalanceMode = 'manual'; if (caps.colorTemperature && st.colorTemperature) adv.colorTemperature = st.colorTemperature; }
+          if (caps.focusMode && caps.focusMode.includes('manual')) { adv.focusMode = 'manual'; if (caps.focusDistance && st.focusDistance) adv.focusDistance = st.focusDistance; }
+          if (Object.keys(adv).length) { await track.applyConstraints({ advanced: [adv] }); console.info('[Kamera] Belichtung/Fokus fixiert', adv); }
+        } catch (e) { console.info('[Kamera] Belichtung/Fokus konnte nicht fixiert werden:', e && e.message); }
+      }, 2500);
     }
 
     let fbDeps = null;
