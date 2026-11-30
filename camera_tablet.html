@@ -2904,17 +2904,29 @@ const Dataset = {
   },
   async exportZip() {
     const rows = await this.all(), files = [], enc = new TextEncoder();
-    for (let i = 0; i < rows.length; i++) {
-      const split = i % 5 === 4 ? 'val' : 'train', nm = `frame_${String(i + 1).padStart(4, '0')}`, m = rows[i].meta;
-      files.push({ name: `datasets/darts/images/${split}/${nm}.jpg`, data: new Uint8Array(await rows[i].blob.arrayBuffer()) });
-      if (m && Array.isArray(m.darts) && m.w && m.h) {
-        const lines = [];
-        for (const d of m.darts) { const bb = this.bbox(d, m.w, m.h); if (bb) lines.push(`0 ${bb.xc.toFixed(6)} ${bb.yc.toFixed(6)} ${bb.w.toFixed(6)} ${bb.h.toFixed(6)}`); }
-        files.push({ name: `datasets/darts/labels/${split}/${nm}.txt`, data: enc.encode(lines.join('\n') + (lines.length ? '\n' : '')) });
-        files.push({ name: `datasets/darts/meta/${nm}.json`, data: enc.encode(JSON.stringify(m, null, 1)) });
-      }
+    // Capture-Sessions statt Einzelbilder splitten: Bilder derselben Kamera-Session
+    // landen gemeinsam in TRAIN oder VAL und können sich nicht gegenseitig verraten.
+    const ordered = rows.map((r, i) => ({ r, i, t: +(r.meta?.t || r.t || 0), cam: String(r.meta?.camera || 'camera-unknown') })).sort((a,b)=>a.cam.localeCompare(b.cam)||a.t-b.t);
+    const groups=[]; let g=null;
+    for (const x of ordered) {
+      if (!g || g.cam!==x.cam || x.t-g.last>30*60*1000) { g={cam:x.cam,last:x.t,items:[]}; groups.push(g); }
+      g.items.push(x); g.last=x.t;
     }
+    const valGroups=new Set();
+    groups.forEach((q,i)=>{ if(groups.length>1 && (i%5===4 || (i===groups.length-1 && valGroups.size===0))) valGroups.add(i); });
+    const annotations=[]; let seq=0;
+    for (let gi=0;gi<groups.length;gi++) for (const x of groups[gi].items) {
+      const row=x.r,m=row.meta||{},split=valGroups.has(gi)?'val':'train',nm=`frame_${String(++seq).padStart(5,'0')}.jpg`,imgPath=`images/${split}/${nm}`;
+      files.push({name:imgPath,data:new Uint8Array(await row.blob.arrayBuffer())});
+      const darts=(Array.isArray(m.darts)?m.darts:[]).filter(d=>d.tip&&d.flight).map(d=>({tip:{x:d.tip.x/Math.max(1,m.w),y:d.tip.y/Math.max(1,m.h)},flight:{x:d.flight.x/Math.max(1,m.w),y:d.flight.y/Math.max(1,m.h)}}));
+      const lines=[]; for(const d of (m.darts||[])){const bb=this.bbox(d,m.w||1,m.h||1);if(bb)lines.push(`0 ${bb.xc.toFixed(6)} ${bb.yc.toFixed(6)} ${bb.w.toFixed(6)} ${bb.h.toFixed(6)}`)}
+      files.push({name:`datasets/darts/labels/${split}/${nm.replace('.jpg','.txt')}`,data:enc.encode(lines.join('\n')+(lines.length?'\n':''))});
+      files.push({name:`datasets/darts/meta/${nm.replace('.jpg','.json')}`,data:enc.encode(JSON.stringify(m,null,1))});
+      annotations.push({path:imgPath,name:nm,split,auto:true,rev:false,darts,meta:{camera:m.camera||'unknown',confidence:m.darts?.map(d=>d.conf??null),unsure:m.darts?.some(d=>d.unsure)||false}});
+    }
+    files.push({name:'annotations.json',data:enc.encode(JSON.stringify({format:'dart-ai-annotations',version:2,annotations},null,2))});
     files.push({ name: 'datasets/darts/data.yaml', data: enc.encode('path: .\ntrain: images/train\nval: images/val\nnames:\n  0: dart\n') });
+    files.push({name:'README-AI-TRAINER.txt',data:enc.encode('Dartly Kamera-Datensatz\n\nEnthält Bilder, YOLO-Labels, Metadaten und annotations.json für den Dart-KI-Trainer.\nDie Aufnahmegruppen einer Kamera-Session bleiben gemeinsam in TRAIN oder VAL.\nAlle automatisch erfassten Dart-Markierungen sind zunächst ungeprüft (auto=true, rev=false). Im Trainer kontrollieren/korrigieren und mit „Geprüft“ bestätigen, bevor sie trainiert werden.\nFür verschiedene Kameraperspektiven und Dartboards genügend unabhängige Sessions in TRAIN und VAL sammeln.\n')});
     return this.zip(files);
   }
 };
@@ -4115,7 +4127,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(v, 0, 0, w, h);
         const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
         const k = w / engine.camSize.w, pt = p => (p ? { x: +(p.x * k).toFixed(1), y: +(p.y * k).toFixed(1) } : null);
-        const meta = { camera: slot.name, t: Date.now(), w, h, triangulation: tri.on, dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
+        const meta = { camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: tri.on, dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
           darts: engine.turnDarts.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd),
             board: d.board ? { x: +d.board.x.toFixed(2), y: +d.board.y.toFixed(2) } : null, tiltDeg: d.tiltDeg != null ? +d.tiltDeg.toFixed(1) : null })) };
         await Dataset.add(blob, meta); await updDs(); dsMsg(`✓ Frame gespeichert (${slot.name})`);
