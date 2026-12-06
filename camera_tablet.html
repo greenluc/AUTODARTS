@@ -2448,26 +2448,64 @@ class MultiCam {
     return [0, 1, 2].map(i => (inv(0, i) * b[0] + inv(1, i) * b[1] + inv(2, i) * b[2]) / det);
   }
 
-  // Alles zusammen. dets: Ergebnisse von detection() (mindestens 1). o: {depthU, axisWeight, axisMaxMm, axisMinQ}
+  // Abstand eines Sehstrahls zum Punkt (x, y, zT) in Modelleinheiten.
+  static rayDist(d, X, zT) {
+    const v = [X.x - d.C[0], X.y - d.C[1], zT - d.C[2]], t = MultiCam.dot(v, d.dTip);
+    return Math.hypot(v[0] - t * d.dTip[0], v[1] - t * d.dTip[1], v[2] - t * d.dTip[2]);
+  }
+
+  // Blickrichtung jeder Kamera auf den Dart (Azimut im Board-System) und Qualität der Anordnung.
+  // pairQ = sin des besten Schnittwinkels (1 = 90°, bei 120° Versatz ≈ 0,87; nahe 0 = Kameras blicken fast gleich).
+  static geometry(dets, X) {
+    const az = dets.map(d => Math.atan2(d.C[1] - X.y, d.C[0] - X.x) * 180 / Math.PI);
+    let pairQ = 0;
+    for (let i = 0; i < az.length; i++) for (let j = i + 1; j < az.length; j++) pairQ = Math.max(pairQ, Math.abs(Math.sin((az[i] - az[j]) * Math.PI / 180)));
+    const s = az.map(a => (a + 360) % 360).sort((a, b) => a - b); let maxGap = 0;
+    for (let i = 0; i < s.length; i++) maxGap = Math.max(maxGap, (i + 1 < s.length ? s[i + 1] : s[0] + 360) - s[i]);
+    return { azDeg: az, pairQ, maxGapDeg: s.length > 1 ? maxGap : 360 };
+  }
+
+  // Alles zusammen. dets: Ergebnisse von detection() (mindestens 1).
+  // o: {depthU, axisWeight, axisMaxMm, axisMinQ, robustMm, outlierMm}
+  // Ab 3 Kameras: robuste Gewichtung (IRLS) und Verwerfen einer Kamera, die klar von den beiden anderen abweicht.
   static fuse(dets, o = {}) {
     if (!dets.length) return null;
     const zT = -(o.depthU || 0), conf = d => Math.max(0.15, d.conf);
     let X = MultiCam.solvePlane(dets, zT, dets.map(conf)); if (!X) return null;
     const rng = d => Math.hypot(d.C[0] - X.x, d.C[1] - X.y, d.C[2] - zT);
-    const w1 = dets.map(d => conf(d) ** 2 * (d.f / rng(d)) ** 2), Xt = MultiCam.solvePlane(dets, zT, w1) || X;
-    const singles = dets.map(d => MultiCam.rayPlane(d.C, d.dTip, zT)).filter(Boolean);
+    const w1 = dets.map(d => conf(d) ** 2 * (d.f / rng(d)) ** 2);
+    let Xt = MultiCam.solvePlane(dets, zT, w1) || X;
+    const use = dets.map(() => true), rejected = [];
+    if (dets.length >= 3) {
+      const rob = o.robustMm ?? 2.5, outMm = o.outlierMm ?? 6, rd = (d, P) => MultiCam.rayDist(d, P, zT) * MM_PER_UNIT;
+      for (let it = 0; it < 3; it++) {
+        const Xn = MultiCam.solvePlane(dets, zT, dets.map((d, i) => w1[i] / (1 + (rd(d, Xt) / rob) ** 2)));
+        if (!Xn) break; Xt = Xn;
+      }
+      let bi = -1, bX = null, bScore = 0;
+      for (let i = 0; i < dets.length; i++) {
+        const Xl = MultiCam.solvePlane(dets, zT, w1.map((w, j) => (j === i ? 0 : w))); if (!Xl) continue;
+        const ri = rd(dets[i], Xl), others = Math.max(...dets.map((d, j) => (j === i ? 0 : rd(d, Xl))));
+        if (ri > outMm && others < outMm / 2 && ri - others > bScore) { bi = i; bX = Xl; bScore = ri - others; }
+      }
+      if (bi >= 0) { use[bi] = false; rejected.push(bi); Xt = bX; }
+    }
+    const D = dets.filter((_, i) => use[i]);
+    const singles = D.map(d => MultiCam.rayPlane(d.C, d.dTip, zT)).filter(Boolean);
     const spreadMm = Math.max(0, ...singles.map(s => Math.hypot(s.x - Xt.x, s.y - Xt.y))) * MM_PER_UNIT;
-    const out = { x: Xt.x, y: Xt.y, tipX: Xt.x, tipY: Xt.y, n: dets.length, spreadMm, method: dets.length > 1 ? 'Spitzen-Triangulation' : 'Einzelkamera', axisMm: null, tiltDeg: null, lengthMm: null, q: 0 };
-    const ax = dets.length >= 2 ? MultiCam.axis(dets, zT) : null;
+    const geom = D.length > 1 ? MultiCam.geometry(D, Xt) : null;
+    const out = { x: Xt.x, y: Xt.y, tipX: Xt.x, tipY: Xt.y, n: dets.length, used: D.length, rejected, geom, spreadMm, method: D.length > 1 ? 'Spitzen-Triangulation' : 'Einzelkamera', axisMm: null, tiltDeg: null, lengthMm: null, q: 0 };
+    if (rejected.length) out.method += ' · Ausreißer verworfen';
+    const ax = D.length >= 2 ? MultiCam.axis(D, zT) : null;
     if (ax) {
       out.tiltDeg = Math.acos(Math.max(-1, Math.min(1, ax.dir[2]))) * 180 / Math.PI; out.q = ax.q;
-      const E = MultiCam.endPoint(dets);
+      const E = MultiCam.endPoint(D);
       if (E) { const T = [Xt.x, Xt.y, zT], L = MultiCam.dot([E[0] - T[0], E[1] - T[1], E[2] - T[2]], ax.dir); if (L > 0) out.lengthMm = L * MM_PER_UNIT; }
       const dist = Math.hypot(ax.x - Xt.x, ax.y - Xt.y) * MM_PER_UNIT; out.axisMm = dist;
       const minQ = o.axisMinQ ?? 0.35, maxMm = o.axisMaxMm ?? 4;
       if (ax.q >= minQ && dist <= maxMm && (o.axisWeight ?? 0.5) > 0) {
         const wa = Math.min(1, (ax.q - minQ) / 0.45) * (o.axisWeight ?? 0.5);
-        out.x = Xt.x * (1 - wa) + ax.x * wa; out.y = Xt.y * (1 - wa) + ax.y * wa; out.method = 'Spitze + Achse'; out.axisWeight = wa;
+        out.x = Xt.x * (1 - wa) + ax.x * wa; out.y = Xt.y * (1 - wa) + ax.y * wa; out.method = 'Spitze + Achse' + (rejected.length ? ' · Ausreißer verworfen' : ''); out.axisWeight = wa;
       }
     }
     return out;
@@ -4127,7 +4165,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(v, 0, 0, w, h);
         const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
         const k = w / engine.camSize.w, pt = p => (p ? { x: +(p.x * k).toFixed(1), y: +(p.y * k).toFixed(1) } : null);
-        const meta = { camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: tri.on, dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
+        const meta = { camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
           darts: engine.turnDarts.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd),
             board: d.board ? { x: +d.board.x.toFixed(2), y: +d.board.y.toFixed(2) } : null, tiltDeg: d.tiltDeg != null ? +d.tiltDeg.toFixed(1) : null })) };
         await Dataset.add(blob, meta); await updDs(); dsMsg(`✓ Frame gespeichert (${slot.name})`);
@@ -4135,35 +4173,70 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // ── Kamerasystem: Triangulation über alle aktiven Kameras (gleicher Dart aus mehreren Kameras → ein Treffer) ──
-    const tri = { on: false, clusters: [], seq: 0, windowMs: 2000, matchUnits: 14, axisWeight: 0.5, last: '' };
+    const tri = { on: false, auto: true, clusters: [], seq: 0, windowMs: 2000, matchUnits: 14, rayMatchMm: 6, axisWeight: 0.5, last: '', bias: {}, warn: '' };
     const triToggle = $('tri-cams'), triStatus = $('tri-status');
-    try { tri.on = triToggle.checked = localStorage.getItem('dartly_tri') === '1'; } catch (_) {}
-    const paintTri = () => { triStatus.textContent = !tri.on ? 'Aus – jede Kamera zählt einzeln' : (tri.last || (activeSlots().length < 2 ? 'An – es ist nur 1 Kamera aktiv' : 'An – wartet auf Treffer')); };
-    bindEvent('tri-cams', 'change', ev => { tri.on = ev.target.checked; tri.clusters = []; tri.last = ''; try { localStorage.setItem('dartly_tri', tri.on ? '1' : '0'); } catch (_) {} paintTri(); });
+    try { const sv = localStorage.getItem('dartly_tri'); if (sv !== null) tri.auto = false; tri.on = sv === '1'; triToggle.checked = sv === null ? true : sv === '1'; } catch (_) {}
+    const triActive = () => tri.on || (tri.auto && activeSlots().length >= 2);
+    // Position jeder kalibrierten Kamera um das Board (Azimut) – zeigt, ob die ~120°-Anordnung wirklich stimmt.
+    function cameraLayout() {
+      const az = [];
+      activeSlots().forEach(sl => {
+        try {
+          const e = sl.engine; if (!e || !e.H || !e.camSize) return;
+          const pose = e.getPose(e.camSize.w, e.camSize.h); if (!pose) return;
+          const d = MultiCam.dot, C = [-d(pose.r1, pose.t), -d(pose.r2, pose.t)];
+          az.push({ name: sl.name, deg: (Math.atan2(C[1], C[0]) * 180 / Math.PI + 360) % 360 });
+        } catch (_) {}
+      });
+      if (az.length < 2) return '';
+      az.sort((a, b) => a.deg - b.deg);
+      const gaps = az.map((a, i) => (az[(i + 1) % az.length].deg - a.deg + 360) % 360 || 360);
+      const ideal = 360 / az.length, worst = Math.max(...gaps.map(g => Math.abs(g - ideal)));
+      return ` · Lage: ${az.map(a => `${a.name.replace('Kamera ', 'K')} ${a.deg.toFixed(0)}°`).join(' / ')} (Abstände ${gaps.map(g => g.toFixed(0) + '°').join(' / ')})` + (worst > 40 ? ' ⚠ weit von gleichmäßiger Verteilung' : '');
+    }
+    const paintTri = () => { triStatus.textContent = !triActive() ? 'Aus – jede Kamera zählt einzeln' : ((tri.last ? tri.last : (activeSlots().length < 2 ? 'An – es ist nur 1 Kamera aktiv' : 'An – wartet auf Treffer')) + cameraLayout() + (tri.warn || '')); };
+    bindEvent('tri-cams', 'change', ev => { tri.auto = false; tri.on = ev.target.checked; tri.clusters = []; tri.last = ''; try { localStorage.setItem('dartly_tri', tri.on ? '1' : '0'); } catch (_) {} paintTri(); });
     paintTri();
     function triHit(slot, engine, res) {
       const now = Date.now();
       tri.clusters = tri.clusters.filter(c => now - c.t0 < tri.windowMs + 1500);
       const entry = { slot, res, det: engine.triData(res) };
-      let cl = tri.clusters.find(c => now - c.t0 < tri.windowMs && !c.members.some(m => m.slot === slot) && Math.hypot(c.pos.x - res.board.x, c.pos.y - res.board.y) < tri.matchUnits);
+      const zTm = -((engine.cfg.physics || {}).depthMm || 0) / MM_PER_UNIT;
+      // Zuordnung: Position nahe am Cluster ODER der Sehstrahl dieser Kamera geht nah am Cluster-Punkt vorbei
+      // (bei 120° Versatz liegt der Fehler einer Kamera in ihrer Blickrichtung – der Strahl-Test fängt genau das ab).
+      const sameDart = c => { const bd = Math.hypot(c.pos.x - res.board.x, c.pos.y - res.board.y); if (bd < tri.matchUnits) return true;
+        return !!entry.det && bd < tri.matchUnits * 2.2 && MultiCam.rayDist(entry.det, { x: c.pos.x, y: c.pos.y }, zTm) * MM_PER_UNIT < tri.rayMatchMm; };
+      let cl = tri.clusters.find(c => now - c.t0 < tri.windowMs && !c.members.some(m => m.slot === slot) && sameDart(c));
       if (!cl) { cl = { id: ++tri.seq, t0: now, members: [], pos: { x: res.board.x, y: res.board.y }, row: null, last: null }; tri.clusters.push(cl); }
       cl.members.push(entry);
       const n = cl.members.length, dets = cl.members.filter(m => m.det), P = engine.cfg.physics || {};
       let out = res, label = slot.name;
       if (n > 1) {
         const cf = m => Math.max(0.15, Math.min(1, m.res.confidence || 0.4)), meanConf = cl.members.reduce((s, m) => s + cf(m), 0) / n;
-        const f = dets.length >= 2 ? MultiCam.fuse(dets.map(m => ({ ...m.det, conf: cf(m) })), { depthU: (P.depthMm || 0) / MM_PER_UNIT, axisWeight: tri.axisWeight }) : null;
+        const f = dets.length >= 2 ? MultiCam.fuse(dets.map(m => ({ ...m.det, conf: cf(m), name: m.slot.name })), { depthU: (P.depthMm || 0) / MM_PER_UNIT, axisWeight: tri.axisWeight }) : null;
         let fx, fy, spread, method;
         if (f) { fx = f.x; fy = f.y; spread = f.spreadMm; method = f.method; }
         else { const sw = cl.members.reduce((s, m) => s + cf(m), 0); fx = cl.members.reduce((s, m) => s + m.res.board.x * cf(m), 0) / sw; fy = cl.members.reduce((s, m) => s + m.res.board.y * cf(m), 0) / sw;
           spread = Math.max(...cl.members.map(m => Math.hypot(m.res.board.x - fx, m.res.board.y - fy))) * MM_PER_UNIT; method = 'Mittelwert (ohne Strahlen)'; }
         out = Scoring.fromBoard(fx, fy, engine.cfg.radii);
         Object.assign(out, { fused: true, triangulated: !!f, cameras: n, cam: res.cam, boardFlight: res.boardFlight, dartId: res.dartId, cameraAgreement: spread,
-          confidence: Math.max(0, Math.min(0.99, meanConf * Math.exp(-spread / 12) + 0.08 * (n - 1))), triMethod: method, tiltDeg: (f && f.tiltDeg != null) ? f.tiltDeg : res.tiltDeg, dartLengthMm: f && f.lengthMm ? f.lengthMm : res.dartLengthMm });
+          confidence: Math.max(0, Math.min(0.99, meanConf * (f && f.geom ? 0.6 + 0.4 * f.geom.pairQ : 1) * Math.exp(-spread / 12) + 0.08 * (n - 1))), triMethod: method, triRejected: f ? f.rejected.map(i => dets[i].slot ? dets[i].slot.name : dets[i].name) : [], tiltDeg: (f && f.tiltDeg != null) ? f.tiltDeg : res.tiltDeg, dartLengthMm: f && f.lengthMm ? f.lengthMm : res.dartLengthMm });
         label = `Triangulation · ${n} Kameras`;
         if (f && f.lengthMm && f.q >= 0.5 && f.tiltDeg != null && f.tiltDeg < 30 && engine.dartStats && engine.dartStats.add(f.lengthMm)) console.info(`[Dartlänge] aus Triangulation ${f.lengthMm.toFixed(0)} mm · gelernt ${engine.dartStats.lengthMm().toFixed(0)} mm (${engine.dartStats.n} Würfe)`);
         console.info(`[Triangulation] ${out.label} · ${n} Kameras · ${method} · Streuung ${spread.toFixed(1)} mm` + (f && f.axisMm != null ? ` · Achse ${f.axisMm.toFixed(1)} mm` : '') + (f && f.tiltDeg != null ? ` · Steckwinkel ${f.tiltDeg.toFixed(0)}°` : '') + (f && f.lengthMm ? ` · Länge ${f.lengthMm.toFixed(0)} mm` : ''));
-        tri.last = `${n} Kameras · ${method} · Streuung ${spread.toFixed(1)} mm`; paintTri();
+        if (f) {
+          const zT = -((P.depthMm || 0) / MM_PER_UNIT);
+          dets.forEach((m, i) => {   // systematischen Versatz je Kamera gegenüber dem Gesamtergebnis mitführen (Kalibrier-Check)
+            if (f.rejected.includes(i)) return;
+            const sp = MultiCam.rayPlane(m.det.C, m.det.dTip, zT); if (!sp) return;
+            const b = (tri.bias[m.slot.id] = tri.bias[m.slot.id] || []); b.push(Math.hypot(sp.x - f.tipX, sp.y - f.tipY) * MM_PER_UNIT); if (b.length > 24) b.shift();
+          });
+          const bad = Object.entries(tri.bias).map(([id, b]) => { const q = b.slice().sort((x, y) => x - y); return { id, n: q.length, med: q[q.length >> 1] }; }).filter(x => x.n >= 8 && x.med > 2.5);
+          tri.warn = bad.length ? ' · ⚠ ' + bad.map(x => `${(slots.find(s => s.id === x.id) || {}).name || x.id} weicht ~${x.med.toFixed(1)} mm ab → Kalibrierung prüfen`).join(', ') : '';
+        }
+        const gtxt = f && f.geom ? ` · Winkel ${f.geom.maxGapDeg.toFixed(0)}° max. Lücke` : '';
+        const rtxt = f && f.rejected.length ? ` · ${f.rejected.map(i => dets[i].slot.name).join(', ')} verworfen (Ausreißer)` : '';
+        tri.last = `${n} Kameras · ${method} · Streuung ${spread.toFixed(1)} mm${gtxt}${rtxt}`; paintTri();
       }
       if (cl.row) {
         cl.row.remove(); total -= cl.last.points; turnSum -= cl.last.points;
@@ -4182,7 +4255,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         panelHost: slot.panelHost,
         confirmAuto: false,
         onHit: res => {
-          if (tri.on && res.board) { triHit(slot, engine, res); return; }
+          if (triActive() && res.board) { triHit(slot, engine, res); return; }
           if (fuse.on && res.board) {
             const now = Date.now();
             fuse.recent = fuse.recent.filter(x => now - x.t < 700);
@@ -4211,7 +4284,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
       engine.lsKey = slot.calKey;
       engine.on('reference-update', info => updateReferenceUI(slot, info));
-      engine.on('calibrated', () => { lastActiveSlot = slot; updateCamStatus(); });
+      engine.on('calibrated', () => { lastActiveSlot = slot; updateCamStatus(); try { paintTri(); } catch (_) {} });
       engine.on('media-ready', ({ calibrated, screenshot }) => {
         lastActiveSlot = slot;
         if (screenshot) $('btn-live').hidden = false;
@@ -4330,27 +4403,38 @@ document.addEventListener('DOMContentLoaded', async () => {
       setPairingCode(s, saved.length === 6 ? saved : randomCode());
     });
 
+    // Listet ALLE an diesem Computer verfügbaren Videoeingänge (USB-Webcams, eingebaute Kamera, virtuelle Kameras) –
+    // ohne Filter nach Namen. Ohne Kamerafreigabe liefert der Browser keine Namen; deshalb wird die Freigabe einmal angefragt.
     async function loadLocalCameras(requestPermission = false) {
-      if (!navigator.mediaDevices?.enumerateDevices) return;
-      if (requestPermission) {
-        try {
-          const tmp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-          tmp.getTracks().forEach(t => t.stop());
-        } catch (e) { console.warn('Kamera-Freigabe:', e); }
+      if (!navigator.mediaDevices?.enumerateDevices) { console.warn('[Kamera] enumerateDevices wird von diesem Browser nicht unterstützt'); return; }
+      const list = async () => (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+      let cams = [];
+      try { cams = await list(); } catch (e) { console.warn('[Kamera] Geräteliste:', e); }
+      const noLabels = cams.length === 0 || cams.some(c => !c.label);
+      if ((requestPermission || noLabels) && !slots.some(s => s.localStream) && navigator.mediaDevices.getUserMedia) {
+        try { const tmp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); tmp.getTracks().forEach(t => t.stop()); }
+        catch (e) { console.warn('[Kamera] Freigabe:', e && e.name); }
+        try { cams = await list(); } catch (_) {}
       }
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const cams = devices.filter(d => d.kind === 'videoinput');
-      slots.forEach((slot, idx) => {
+      // Wer nutzt gerade welche Kamera? (damit man dieselbe Webcam nicht versehentlich zweimal wählt)
+      const usedBy = {}; slots.forEach(s => { const v = s.sourceSelect.value; if (v && v.startsWith('device:')) usedBy[v] = s.name; });
+      slots.forEach(slot => {
         const prev = slot.sourceSelect.value;
         slot.sourceSelect.innerHTML = '<option value="remote">Handy / WebRTC</option>';
         cams.forEach((cam, i) => {
-          const opt = document.createElement('option');
-          opt.value = 'device:' + cam.deviceId;
-          opt.textContent = cam.label || `USB / Webcam ${i + 1}`;
+          const val = 'device:' + cam.deviceId, opt = document.createElement('option');
+          opt.value = val;
+          const other = usedBy[val] && usedBy[val] !== slot.name ? ` · in ${usedBy[val]} aktiv` : '';
+          opt.textContent = (cam.label || `Kamera ${i + 1}`) + other;
           slot.sourceSelect.append(opt);
         });
         if (prev && [...slot.sourceSelect.options].some(o => o.value === prev)) slot.sourceSelect.value = prev;
+        else if (prev && prev.startsWith('device:')) {   // gewählte Webcam wurde abgesteckt
+          if (slot.localStream) { slot.localStream.getTracks().forEach(t => t.stop()); slot.localStream = null; }
+          slot.camStatus.textContent = 'Kamera getrennt';
+        }
       });
+      console.info(`[Kamera] ${cams.length} Videoeingang/-eingänge gefunden` + (cams.length ? ': ' + cams.map((c, i) => c.label || `Kamera ${i + 1}`).join(' | ') : ''));
     }
 
     async function selectCameraSource(slot, val) {
@@ -4461,8 +4545,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     });
 
-    await loadLocalCameras(false);
+    await loadLocalCameras(true);
     applyCameraMode();
+    // Webcam ein-/ausgesteckt → Auswahllisten automatisch aktualisieren
+    try { let dcT = null; navigator.mediaDevices.addEventListener('devicechange', () => { clearTimeout(dcT); dcT = setTimeout(() => loadLocalCameras(false).catch(() => {}), 400); }); } catch (_) {}
 
     const vidControls = $('video-controls-bar'), playBtn = $('vid-play-btn'), seekBar = $('vid-seek'), timeLabel = $('vid-time');
     const vid = primary.video;
