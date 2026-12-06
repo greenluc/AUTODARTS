@@ -851,9 +851,11 @@
                           <button class="btn-action" id="btn-grid" type="button">Raster ein/aus</button>
                           <button class="btn-action" id="ds-export" type="button">ZIP Export</button>
                           <button class="btn-action" id="ds-clear" type="button">Datensatz leeren</button>
+                          <button class="btn-action" id="btn-exposure-auto" type="button">Kamera-Belichtung auf Auto</button>
                           <span class="ref-meta-text" id="ds-count" style="align-self:center;">Datensatz: 0 Bilder</span>
                         </div>
                         <label class="cam-toggle-label"><input type="checkbox" id="fuse-cams"> Kameras zusammenführen (gleicher Dart aus 2 Kameras wird gemittelt)</label>
+                        <label class="cam-toggle-label"><input type="checkbox" id="lock-exposure"> Belichtung/Fokus fixieren (stabilere Erkennung – Bild kann dunkel bleiben)</label>
                     </div>
                   </details>
                 </div>
@@ -3886,6 +3888,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     try { localStorage.removeItem('autodarts_ultra'); localStorage.removeItem('autodarts_yolo'); } catch (_) {}
     const fuse = { on: false, recent: [] };
     bindEvent('fuse-cams', 'change', ev => { fuse.on = ev.target.checked; fuse.recent = []; });
+    const lockExp = { on: false };
+    try { lockExp.on = localStorage.getItem('dartly_lock_exposure') === '1'; $('lock-exposure').checked = lockExp.on; } catch (_) {}
+    // Zurück auf die automatische Belichtung/Weißabgleich/Fokus der Webcam (normales, helles Bild)
+    function unlockCameraExposure(stream) {
+      const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+      if (!track || !track.getCapabilities) return;
+      const caps = track.getCapabilities(), adv = {};
+      if (caps.exposureMode && caps.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
+      if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes('continuous')) adv.whiteBalanceMode = 'continuous';
+      if (caps.focusMode && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+      if (Object.keys(adv).length) track.applyConstraints({ advanced: [adv] }).catch(() => {});
+    }
+    bindEvent('btn-exposure-auto', 'click', () => { slots.forEach(sl => { if (sl.localStream) unlockCameraExposure(sl.localStream); }); console.info('[Kamera] Belichtung/Weißabgleich/Fokus auf Automatik gesetzt'); });
+    bindEvent('lock-exposure', 'change', ev => {
+      lockExp.on = ev.target.checked;
+      try { localStorage.setItem('dartly_lock_exposure', lockExp.on ? '1' : '0'); } catch (_) {}
+      slots.forEach(sl => { if (!sl.localStream) return; if (lockExp.on) { try { lockCameraExposure(sl.localStream); } catch (_) {} } else unlockCameraExposure(sl.localStream); });
+    });
 
     const screenButtons = [...document.querySelectorAll('[data-screen]')];
     screenButtons.forEach(btn => btn.addEventListener('click', () => {
@@ -4412,7 +4432,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       try { cams = await list(); } catch (e) { console.warn('[Kamera] Geräteliste:', e); }
       const noLabels = cams.length === 0 || cams.some(c => !c.label);
       if ((requestPermission || noLabels) && !slots.some(s => s.localStream) && navigator.mediaDevices.getUserMedia) {
-        try { const tmp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); tmp.getTracks().forEach(t => t.stop()); }
+        try { const tmp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); try { if (!lockExp.on) unlockCameraExposure(tmp); } catch (_) {} tmp.getTracks().forEach(t => t.stop()); }
         catch (e) { console.warn('[Kamera] Freigabe:', e && e.name); }
         try { cams = await list(); } catch (_) {}
       }
@@ -4453,7 +4473,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           audio: false
         });
         slot.localStream = stream;
-        try { lockCameraExposure(stream); } catch (_) {}
+        // Webcam-Treiber behalten manuell gesetzte Belichtung teilweise dauerhaft → bei ausgeschalteter Fixierung aktiv auf Auto zurücksetzen
+        try { if (lockExp.on) lockCameraExposure(stream); else { unlockCameraExposure(stream); setTimeout(() => unlockCameraExposure(stream), 1500); } } catch (_) {}
         slot.camStatus.textContent = 'USB / Lokal';
         slot.pairStatus.textContent = 'Lokale Kamera';
         lastActiveSlot = slot;
@@ -4470,6 +4491,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
       if (!track || !track.getCapabilities) return;
       setTimeout(async () => {
+        if (!lockExp.on) return;
         try {
           const caps = track.getCapabilities(), st = track.getSettings(), adv = {};
           if (caps.exposureMode && caps.exposureMode.includes('manual')) { adv.exposureMode = 'manual'; if (caps.exposureTime && st.exposureTime) adv.exposureTime = st.exposureTime; if (caps.iso && st.iso) adv.iso = st.iso; }
