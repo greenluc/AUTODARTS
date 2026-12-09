@@ -383,6 +383,9 @@
         /* Kalibrier-Modus: Kamera wird groß und quadratisch eingeblendet */
         body.cal-mode::before { content: ""; position: fixed; inset: 0; z-index: 59; background: rgba(3, 5, 10, .86); }
         body.cal-mode .hub-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
+        .three-cam-calibration-toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:0 0 12px; }
+        .three-cam-calibration-toolbar span { color:var(--text-muted); font-size:.78rem; }
+        .three-cam-calibration-toolbar .btn-cal-auto { min-width:260px; }
         .camera-view.is-calibrating { position: fixed; inset: 10px; z-index: 60; padding: 10px; background: #0b0e19; border-radius: 14px; border-color: rgba(0, 255, 136, .5); box-shadow: 0 20px 60px rgba(0, 0, 0, .7); }
         .camera-view.is-calibrating .camera-active-body { gap: 8px; }
 
@@ -863,6 +866,10 @@
               <!-- HAUPTBEREICH: Festes 3-Spalten-Kamera-Grid + Live-Board -->
               <div class="live-analysis-layout">
                 <div class="live-camera-column">
+                  <div class="three-cam-calibration-toolbar">
+                    <button class="btn-cal-auto" id="btn-auto-all-cameras" type="button">✦ Alle 3 Kameras automatisch kalibrieren</button>
+                    <span>Jede Kamera wird einzeln erkannt und perspektivisch korrigiert.</span>
+                  </div>
                   <div class="dual-camera-grid" id="dual-camera-grid">
                     
                     <!-- KAMERA 1 (Immer aktiv) -->
@@ -881,8 +888,7 @@
                             <button class="btn-icon-mini" id="camera-refresh-left" type="button" title="Kameras aktualisieren">↻</button>
                           </div>
                           <div class="cal-action-row">
-                            <button class="btn-cal-auto" id="btn-auto-left" type="button">✦ Auto-Kalibrierung</button>
-                            <button class="btn-cal-manual" id="btn-manual-left" type="button">⌖ 19 Punkte</button>
+                            <button class="btn-cal-auto" id="btn-auto-left" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-left" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button>
                           </div>
                           <div class="cal-inline-panel" id="cal-panel-left"></div>
                           <div id="cal-status-left" hidden></div>
@@ -912,8 +918,7 @@
                             <button class="btn-icon-mini" id="camera-refresh-right" type="button" title="Kameras aktualisieren">↻</button>
                           </div>
                           <div class="cal-action-row">
-                            <button class="btn-cal-auto" id="btn-auto-right" type="button">✦ Auto-Kalibrierung</button>
-                            <button class="btn-cal-manual" id="btn-manual-right" type="button">⌖ 19 Punkte</button>
+                            <button class="btn-cal-auto" id="btn-auto-right" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-right" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button>
                           </div>
                           <div class="cal-inline-panel" id="cal-panel-right"></div>
                           <div id="cal-status-right" hidden></div>
@@ -943,8 +948,7 @@
                             <button class="btn-icon-mini" id="camera-refresh-third" type="button" title="Kameras aktualisieren">↻</button>
                           </div>
                           <div class="cal-action-row">
-                            <button class="btn-cal-auto" id="btn-auto-third" type="button">✦ Auto-Kalibrierung</button>
-                            <button class="btn-cal-manual" id="btn-manual-third" type="button">⌖ 19 Punkte</button>
+                            <button class="btn-cal-auto" id="btn-auto-third" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-third" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button>
                           </div>
                           <div class="cal-inline-panel" id="cal-panel-third"></div>
                           <div id="cal-status-third" hidden></div>
@@ -1433,8 +1437,8 @@ const AUTO_LEVELS = {
   1: { name: 'Minimal',  widths: [320, 480],           minFp: 0.35, sub: null, cross: false },
   2: { name: 'Adaptive', widths: [320, 480, 640],      minFp: 0.36, sub: { maxW: 960,  iters: 5,  ring: 100 }, cross: true },
   3: { name: 'Standard', widths: [400, 560, 720],      minFp: 0.42, sub: { maxW: 1280, iters: 6,  ring: 120 }, cross: true },
-  4: { name: 'Hoch',     widths: [560, 720, 900],      minFp: 0.55, sub: { maxW: 1600, iters: 8,  ring: 150 }, cross: true },
-  5: { name: 'Maximal',  widths: [720, 900],           minFp: 0.75, sub: { maxW: 2400, iters: 12, ring: 240 }, cross: true },
+  4: { name: 'Hoch',     widths: [480, 640, 800, 960, 1280], minFp: 0.40, sub: { maxW: 1920, iters: 10, ring: 180 }, cross: true },
+  5: { name: 'Maximal',  widths: [720, 900, 1200, 1600],        minFp: 0.48, sub: { maxW: 2400, iters: 14, ring: 240 }, cross: true },
 };
 
 class AutoBoardDetector {
@@ -1539,7 +1543,7 @@ class AutoBoardDetector {
     const key = x => x.pat * x.lad - 0.03 * Math.abs(Math.log(170 / x.R));
     hyps.sort((p, q) => key(q) - key(p));
     let best = null;
-    for (const hp of hyps.slice(0, 10)) {
+    for (const hp of hyps.slice(0, 24)) {
       const f = 170 / hp.R, P0 = [];
       for (const dg of AUTO_WIRE4) {
         const phi = (dg - 90 + hp.rho) * Math.PI / 180, c = Math.cos(phi), s = Math.sin(phi);
@@ -1599,12 +1603,12 @@ class AutoBoardDetector {
       lens.sort((p, q) => q[1] - p[1]);
       const cands = [];
       const minRows = (lowResBoost ? 0.35 : 0.48) * minD;
-      for (const [i, rows] of lens.slice(0, 45)) {
+      for (const [i, rows] of lens.slice(0, 90)) {
         if (rows < minRows) break;
         const c = contours.get(i);
         try {
           const rr = cv.fitEllipse(c), a = rr.size.width / 2, b = rr.size.height / 2;
-          if (Math.min(a, b) > 0.07 * minD && Math.max(a, b) < 1.05 * minD && Math.min(a, b) / Math.max(a, b) > 0.20) {
+          if (Math.min(a, b) > 0.07 * minD && Math.max(a, b) < 1.05 * minD && Math.min(a, b) / Math.max(a, b) > 0.12) {
             const ang = rr.angle * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang), d = c.data32S, bins = new Array(36).fill(0);
             let err = 0;
             const tol = lowResBoost ? 0.10 : 0.085;
@@ -1752,14 +1756,17 @@ class AutoBoardDetector {
   }
 
   static fitCrossings(gray, gw, gh, Hb, opts = {}) {
-    const c0 = Homography.apply(Hb, BOARD.cx, BOARD.cy), c1 = Homography.apply(Hb, BOARD.cx + 10, BOARD.cy);
-    const pxPerMm = Math.hypot(c1.x - c0.x, c1.y - c0.y) / 10 * (BOARD.rOuter / 170);
-    const rad = Math.min(9, Math.max(3, 3.5 * pxPerMm)), maxShift = Math.max(3.5, 3.5 * pxPerMm);
-    // Tolerant minimum: partial/occluded wire intersections must not cancel auto calibration.
+    // Bei steilen Kamerawinkeln ändert sich die Pixel/mm-Skalierung über das Board.
+    // Deshalb Suchradius und zulässige Verschiebung lokal aus der Homographie ableiten.
     const minNeeded = gw < 900 ? 12 : 16;
     const cr = AutoBoardDetector.crossings(), src = [], dst = [];
     for (const c of cr) {
       const p = Homography.apply(Hb, c.bx, c.by);
+      const px = Homography.apply(Hb, c.bx + 1, c.by), py = Homography.apply(Hb, c.bx, c.by + 1);
+      const sx = Math.hypot(px.x - p.x, px.y - p.y), sy = Math.hypot(py.x - p.x, py.y - p.y);
+      const localPxPerMm = Math.sqrt(Math.max(1e-8, sx * sy));
+      const rad = Math.min(12, Math.max(3, 3.8 * localPxPerMm));
+      const maxShift = Math.min(15, Math.max(4, 4.5 * localPxPerMm));
       if (!(p.x > rad && p.y > rad && p.x < gw - rad && p.y < gh - rad)) continue;
       const q = AutoBoardDetector.crossingAt(gray, gw, gh, p.x, p.y, rad);
       if (!q || Math.hypot(q.x - p.x, q.y - p.y) > maxShift) continue;
@@ -1802,7 +1809,7 @@ class AutoBoardDetector {
     const srcW = media.videoWidth || media.naturalWidth, srcH = media.videoHeight || media.naturalHeight;
     if (!srcW || !srcH) throw new Error('kein Bild vorhanden');
     const isLowRes = Math.max(srcW, srcH) < 1920;
-    const level = AUTO_LEVELS[2], pause = () => new Promise(r => setTimeout(r, 0));
+    const level = AUTO_LEVELS[4], pause = () => new Promise(r => setTimeout(r, 0));
     progress('OpenCV wird geladen (einmalig) …');
     const { cv } = await loadOpenCV(cfg.opencvUrl);
     const t0 = performance.now(); let best = null;
@@ -3204,7 +3211,7 @@ class AutoDartsEngine {
     this.setStatus('Auto-Erkennung läuft …');
     let r = null;
     try { r = await Promise.race([AutoBoardDetector.detect(media, this.cfg, m => this.setStatus(m)), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), 30000))]); }
-    catch (e) { r = null; this.setStatus('Auto-Erkennung nicht möglich – bitte manuell kalibrieren'); }
+    catch (e) { r = null; this.setStatus(`Auto-Erkennung fehlgeschlagen: ${e?.message || 'unbekannter Fehler'}`); }
 
     // Automatik: direkte Homographie aus den tatsächlich erkannten Drahtkreuzungen.
     // Die Mindestzahl und Qualitätsgrenzen sind bewusst fehlertolerant gewählt.
@@ -3233,12 +3240,43 @@ class AutoDartsEngine {
     }
 
     if (!r || !r.points || r.points.length !== ANCHOR_COUNT) {
-      this.setStatus('Automatische Erkennung war nicht eindeutig – bitte Bild/Board prüfen oder die 19-Punkt-Kalibrierung verwenden');
+      this.setStatus('Keine sichere automatische Kalibrierung. Board vollständig sichtbar halten, Fokus/Beleuchtung prüfen und erneut versuchen.');
       return false;
     }
-    // Fallback zeigt die erkannte 19-Punkt-Schätzung nur zur manuellen Kontrolle;
-    // sie wird nicht als automatische Vollkalibrierung ausgegeben.
-    return this.calibrate(r.points, `Auto-Vorschau ${Math.round(r.confidence * 100)} % · bitte prüfen`);
+    this.setStatus(`Board erkannt, aber Drahtkreuzungen nicht sicher genug (${r.crossings}/${r.crossingsFound || 0}). Keine ungenaue Kalibrierung gespeichert – bitte erneut versuchen.`);
+    return false;
+  }
+
+  async fineAdjustCalibration() {
+    if (!this.H || !this.media || !(this.media.videoWidth || this.media.naturalWidth)) {
+      this.setStatus('Zuerst eine automatische Kalibrierung durchführen.');
+      return false;
+    }
+    const W = this.media.videoWidth || this.media.naturalWidth, Hh = this.media.videoHeight || this.media.naturalHeight;
+    const inv = this.Hinv || Homography.invert(this.H);
+    if (!inv) { this.setStatus('Kalibrierung kann nicht zur Feinjustierung geöffnet werden.'); return false; }
+    const initial = CALIB_TARGETS.map(t => Homography.apply(inv, t.x, t.y));
+    this.stopDetection();
+    this.setStatus('Automatische Kalibrierung feinjustieren – erkannte Punkte sind bereits gesetzt.');
+    const pts = await new ManualCalibrationOverlay(this.cfg.container, this.media, this.cfg, initial, 'Nur kleine Korrekturen – die automatische Erkennung bleibt die Grundlage.').run();
+    if (!pts || pts.length !== ANCHOR_COUNT) { this.setStatus('Feinjustierung abgebrochen – bisherige automatische Kalibrierung bleibt erhalten.'); return false; }
+    const fit = Homography.fitRobust(pts, CALIB_TARGETS, { iterations: 7, huber: 1.5 });
+    if (!fit || fit.rms > 2.0 || fit.errors.filter(e => e > 7).length > 2) {
+      this.setStatus('Feinjustierung zu ungenau – vorherige automatische Kalibrierung bleibt erhalten.');
+      return false;
+    }
+    this.applyHomography(fit.H); this.k1 = 0;
+    localStorage.setItem(this.lsKey, JSON.stringify({
+      k1: 0, matrix: fit.H, width: W, height: Hh, method: 'auto-fine-adjusted',
+      geometry: { boardDiameterMm: 340, outerRadiusMm: 170, modelSize: BOARD.size, modelOuterRadius: BOARD.rOuter, aspectRatio: 1 },
+      quality: { rmsModelPx: fit.rms, rmsMm: fit.rms * 170 / 91, maxErrorModelPx: Math.max(...fit.errors), pointCount: pts.length },
+      savedAt: Date.now()
+    }));
+    this.setStatus(`Feinjustierung gespeichert · Fehler ${(fit.rms * 170 / 91).toFixed(2)} mm`);
+    this.showGrid(true);
+    if (!this.isScreenshotMode && (this.running || !this.timer)) this.beginDetection();
+    this.emit('calibrated', { matrix: fit.H, method: 'auto-fine-adjusted' });
+    return true;
   }
 
   clearCalibration() { localStorage.removeItem(this.lsKey); this.k1 = 0; this.H = this.Hinv = null; this.stopDetection(); this.resetTurnState(); }
@@ -4068,9 +4106,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     const slots = [
-      { id: 'left', name: 'Kamera 1', container: $('camera-wrapper-left'), video: $('webcam'), statusHost: $('cal-status-left'), panelHost: $('cal-panel-left'), codeEl: $('pairing-code-left'), qrEl: $('qrcode-left'), pairStatus: $('pair-status-left'), camStatus: $('camera-status-left'), sourceSelect: $('camera-source-left'), refreshBtn: $('camera-refresh-left'), newCodeBtn: $('btn-new-code-left'), refText: $('ref-text-left'), refMeta: $('ref-meta-left'), refResetBtn: $('btn-ref-reset-left'), autoBtn: $('btn-auto-left'), manualBtn: $('btn-manual-left'), storageKey: 'dartly_pairing_code_left', calKey: LS_KEY + '_left', enabled: true },
-      { id: 'right', name: 'Kamera 2', container: $('camera-wrapper-right'), video: $('webcam-right'), statusHost: $('cal-status-right'), panelHost: $('cal-panel-right'), codeEl: $('pairing-code-right'), qrEl: $('qrcode-right'), pairStatus: $('pair-status-right'), camStatus: $('camera-status-right'), sourceSelect: $('camera-source-right'), refreshBtn: $('camera-refresh-right'), newCodeBtn: $('btn-new-code-right'), refText: $('ref-text-right'), refMeta: $('ref-meta-right'), refResetBtn: $('btn-ref-reset-right'), autoBtn: $('btn-auto-right'), manualBtn: $('btn-manual-right'), storageKey: 'dartly_pairing_code_right', calKey: LS_KEY + '_right', enabled: false },
-      { id: 'third', name: 'Kamera 3', container: $('camera-wrapper-third'), video: $('webcam-third'), statusHost: $('cal-status-third'), panelHost: $('cal-panel-third'), codeEl: $('pairing-code-third'), qrEl: $('qrcode-third'), pairStatus: $('pair-status-third'), camStatus: $('camera-status-third'), sourceSelect: $('camera-source-third'), refreshBtn: $('camera-refresh-third'), newCodeBtn: $('btn-new-code-third'), refText: $('ref-text-third'), refMeta: $('ref-meta-third'), refResetBtn: $('btn-ref-reset-third'), autoBtn: $('btn-auto-third'), manualBtn: $('btn-manual-third'), storageKey: 'dartly_pairing_code_third', calKey: LS_KEY + '_third', enabled: false },
+      { id: 'left', name: 'Kamera 1', container: $('camera-wrapper-left'), video: $('webcam'), statusHost: $('cal-status-left'), panelHost: $('cal-panel-left'), codeEl: $('pairing-code-left'), qrEl: $('qrcode-left'), pairStatus: $('pair-status-left'), camStatus: $('camera-status-left'), sourceSelect: $('camera-source-left'), refreshBtn: $('camera-refresh-left'), newCodeBtn: $('btn-new-code-left'), refText: $('ref-text-left'), refMeta: $('ref-meta-left'), refResetBtn: $('btn-ref-reset-left'), autoBtn: $('btn-auto-left'), fineBtn: $('btn-fine-left'), storageKey: 'dartly_pairing_code_left', calKey: LS_KEY + '_left', enabled: true },
+      { id: 'right', name: 'Kamera 2', container: $('camera-wrapper-right'), video: $('webcam-right'), statusHost: $('cal-status-right'), panelHost: $('cal-panel-right'), codeEl: $('pairing-code-right'), qrEl: $('qrcode-right'), pairStatus: $('pair-status-right'), camStatus: $('camera-status-right'), sourceSelect: $('camera-source-right'), refreshBtn: $('camera-refresh-right'), newCodeBtn: $('btn-new-code-right'), refText: $('ref-text-right'), refMeta: $('ref-meta-right'), refResetBtn: $('btn-ref-reset-right'), autoBtn: $('btn-auto-right'), fineBtn: $('btn-fine-right'), storageKey: 'dartly_pairing_code_right', calKey: LS_KEY + '_right', enabled: false },
+      { id: 'third', name: 'Kamera 3', container: $('camera-wrapper-third'), video: $('webcam-third'), statusHost: $('cal-status-third'), panelHost: $('cal-panel-third'), codeEl: $('pairing-code-third'), qrEl: $('qrcode-third'), pairStatus: $('pair-status-third'), camStatus: $('camera-status-third'), sourceSelect: $('camera-source-third'), refreshBtn: $('camera-refresh-third'), newCodeBtn: $('btn-new-code-third'), refText: $('ref-text-third'), refMeta: $('ref-meta-third'), refResetBtn: $('btn-ref-reset-third'), autoBtn: $('btn-auto-third'), fineBtn: $('btn-fine-third'), storageKey: 'dartly_pairing_code_third', calKey: LS_KEY + '_third', enabled: false },
     ];
     let lastActiveSlot = slots[0];
     const activeSlots = () => slots.filter(s => s.enabled);
@@ -4335,10 +4373,38 @@ document.addEventListener('DOMContentLoaded', async () => {
       slot.engine = engine;
       if (slot.refResetBtn) slot.refResetBtn.onclick = () => engine.newTurn();
       if (slot.autoBtn) slot.autoBtn.onclick = () => { lastActiveSlot = slot; engine.autoCalibrate(); };
-      if (slot.manualBtn) slot.manualBtn.onclick = () => { lastActiveSlot = slot; engine.calibrate(); };
+      if (slot.fineBtn) slot.fineBtn.onclick = () => { lastActiveSlot = slot; engine.fineAdjustCalibration(); };
       return engine;
     });
     const engines = active;
+    const allAutoBtn = $('btn-auto-all-cameras');
+    if (allAutoBtn) allAutoBtn.onclick = async () => {
+      const targets = activeSlots().filter(s => s.engine && s.engine.media && (s.engine.media.videoWidth || s.engine.media.naturalWidth));
+      if (targets.length !== 3) {
+        targets.forEach(s => s.engine.setStatus('Kamerabild bereit – warte auf alle drei Kameras.'));
+        const missing = 3 - targets.length;
+        alert(`Für die gemeinsame Kalibrierung müssen alle 3 Kameras ein Bild liefern. Noch ${missing} Kamera(s) fehlen.`);
+        return;
+      }
+      allAutoBtn.disabled = true;
+      const oldText = allAutoBtn.textContent;
+      try {
+        for (let i = 0; i < targets.length; i++) {
+          const s = targets[i];
+          allAutoBtn.textContent = `${s.name}: automatische Kalibrierung ${i + 1}/3 …`;
+          lastActiveSlot = s;
+          const ok = await s.engine.autoCalibrate();
+          if (!ok) {
+            allAutoBtn.textContent = `${s.name}: bitte Bild prüfen und erneut starten`;
+            return;
+          }
+        }
+        allAutoBtn.textContent = '✓ Alle 3 Kameras automatisch kalibriert';
+      } finally {
+        allAutoBtn.disabled = false;
+        if (!allAutoBtn.textContent.startsWith('✓') && !allAutoBtn.textContent.includes('bitte Bild prüfen')) allAutoBtn.textContent = oldText;
+      }
+    };
     const sharedStats = engines[0].dartStats; engines.forEach(e => { e.dartStats = sharedStats; });   // alle Kameras sehen dieselben Darts → eine gemeinsame Dartlänge
 
     // Trefferbild immer synchron zum Kamerabild: nur Darts anzeigen, die eine Kamera noch als stecken verfolgt
