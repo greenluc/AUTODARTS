@@ -854,6 +854,7 @@
                           <span class="ref-meta-text" id="ds-count" style="align-self:center;">Datensatz: 0 Bilder</span>
                         </div>
                         <label class="cam-toggle-label"><input type="checkbox" id="fuse-cams"> Kameras zusammenführen (gleicher Dart aus 2 Kameras wird gemittelt)</label>
+                        <label class="cam-toggle-label"><input type="checkbox" id="hires-cam"> Auflösung 1280×720 anfordern (Standard: aus – Kamera bleibt unangetastet; gilt beim nächsten Öffnen der Kamera)</label>
                     </div>
                   </details>
                 </div>
@@ -3886,6 +3887,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     try { localStorage.removeItem('autodarts_ultra'); localStorage.removeItem('autodarts_yolo'); } catch (_) {}
     const fuse = { on: false, recent: [] };
     bindEvent('fuse-cams', 'change', ev => { fuse.on = ev.target.checked; fuse.recent = []; });
+    const hiRes = { on: false };
+    try { hiRes.on = localStorage.getItem('dartly_hires') === '1'; $('hires-cam').checked = hiRes.on; } catch (_) {}
+    bindEvent('hires-cam', 'change', ev => { hiRes.on = ev.target.checked; try { localStorage.setItem('dartly_hires', hiRes.on ? '1' : '0'); } catch (_) {} });
+
     const screenButtons = [...document.querySelectorAll('[data-screen]')];
     screenButtons.forEach(btn => btn.addEventListener('click', () => {
       const targetScreen = btn.dataset.screen;
@@ -4409,8 +4414,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const list = async () => (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
       let cams = [];
       try { cams = await list(); } catch (e) { console.warn('[Kamera] Geräteliste:', e); }
-      const noLabels = cams.length === 0 || cams.some(c => !c.label);
-      if ((requestPermission || noLabels) && !slots.some(s => s.localStream) && navigator.mediaDevices.getUserMedia) {
+      // Die Kamera wird NUR auf ausdrücklichen Wunsch (↻-Taste) kurz geöffnet, um Gerätenamen freizugeben – nie automatisch.
+      if (requestPermission && !slots.some(s => s.localStream) && navigator.mediaDevices.getUserMedia) {
         try { const tmp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); tmp.getTracks().forEach(t => t.stop()); }
         catch (e) { console.warn('[Kamera] Freigabe:', e && e.name); }
         try { cams = await list(); } catch (_) {}
@@ -4420,7 +4425,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       slots.forEach(slot => {
         const prev = slot.sourceSelect.value;
         slot.sourceSelect.innerHTML = '<option value="remote">Handy / WebRTC</option>';
-        cams.forEach((cam, i) => {
+        if (!cams.some(c => c.deviceId)) { const hint = document.createElement('option'); hint.value = 'remote'; hint.disabled = true; hint.textContent = '↻ drücken, um Webcams zu erkennen'; slot.sourceSelect.append(hint); }
+        cams.filter(c => c.deviceId).forEach((cam, i) => {
           const val = 'device:' + cam.deviceId, opt = document.createElement('option');
           opt.value = val;
           const other = usedBy[val] && usedBy[val] !== slot.name ? ` · in ${usedBy[val]} aktiv` : '';
@@ -4428,12 +4434,30 @@ document.addEventListener('DOMContentLoaded', async () => {
           slot.sourceSelect.append(opt);
         });
         if (prev && [...slot.sourceSelect.options].some(o => o.value === prev)) slot.sourceSelect.value = prev;
-        else if (prev && prev.startsWith('device:')) {   // gewählte Webcam wurde abgesteckt
-          if (slot.localStream) { slot.localStream.getTracks().forEach(t => t.stop()); slot.localStream = null; }
-          slot.camStatus.textContent = 'Kamera getrennt';
+        else if (prev && prev.startsWith('device:')) {   // Auswahl nicht mehr in der Liste: Stream NICHT anfassen, nur anzeigen
+          const keep = document.createElement('option'); keep.value = prev; keep.textContent = '(gewählte Webcam – gerade nicht in der Liste)'; slot.sourceSelect.append(keep); slot.sourceSelect.value = prev;
         }
       });
       console.info(`[Kamera] ${cams.length} Videoeingang/-eingänge gefunden` + (cams.length ? ': ' + cams.map((c, i) => c.label || `Kamera ${i + 1}`).join(' | ') : ''));
+    }
+
+    // Rein LESENDE Diagnose (ändert nichts an der Kamera): protokolliert Einstellungen, die der Browser/Treiber meldet,
+    // und die mittlere Bildhelligkeit. So sieht man, ob und wann die Kamera selbst das Bild verändert.
+    function watchCameraSettings(slot, stream) {
+      const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0]; if (!track) return;
+      let last = '', cv = document.createElement('canvas'); cv.width = 32; cv.height = 18; const cx = cv.getContext('2d', { willReadFrequently: true });
+      const bright = () => { try { const v = slot.video; if (!v || !v.videoWidth) return null; cx.drawImage(v, 0, 0, 32, 18); const d = cx.getImageData(0, 0, 32, 18).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114; return Math.round(s / (d.length / 4)); } catch (_) { return null; } };
+      const read = tag => {
+        try {
+          const st = track.getSettings(), o = {};
+          ['width', 'height', 'frameRate', 'exposureMode', 'exposureTime', 'brightness', 'contrast', 'whiteBalanceMode', 'colorTemperature', 'iso', 'focusMode'].forEach(k => { if (st[k] !== undefined) o[k] = st[k]; });
+          const j = JSON.stringify(o), b = bright();
+          console.info(`[Kamera-Diagnose ${slot.name}] ${tag}: Helligkeit ${b == null ? '?' : b + '/255'} · ${j}` + (j !== last && last ? '  ← Einstellung hat sich geändert' : '')); last = j;
+        } catch (_) {}
+      };
+      [0, 1000, 2000, 3000, 4000, 6000, 10000].forEach(t => setTimeout(() => read(t / 1000 + ' s'), t));
+      track.addEventListener('mute', () => console.warn(`[Kamera-Diagnose ${slot.name}] Videospur stumm (Treiber/Browser liefert keine Bilder)`));
+      track.addEventListener('ended', () => console.warn(`[Kamera-Diagnose ${slot.name}] Videospur beendet`));
     }
 
     async function selectCameraSource(slot, val) {
@@ -4448,11 +4472,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       slot.camStatus.textContent = 'Startet...';
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: hiRes.on ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { deviceId: { exact: deviceId } },
           audio: false
         });
         slot.localStream = stream;
+        watchCameraSettings(slot, stream);
         slot.camStatus.textContent = 'USB / Lokal';
+        loadLocalCameras(false).catch(() => {});
         slot.pairStatus.textContent = 'Lokale Kamera';
         lastActiveSlot = slot;
         slot.engine.loadRemoteStream(stream);
@@ -4527,10 +4553,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     });
 
-    await loadLocalCameras(true);
+    await loadLocalCameras(false);
     applyCameraMode();
     // Webcam ein-/ausgesteckt → Auswahllisten automatisch aktualisieren
-    try { let dcT = null; navigator.mediaDevices.addEventListener('devicechange', () => { clearTimeout(dcT); dcT = setTimeout(() => loadLocalCameras(false).catch(() => {}), 400); }); } catch (_) {}
+    try { let dcT = null; navigator.mediaDevices.addEventListener('devicechange', () => { console.info('[Kamera] Geräteliste hat sich geändert (devicechange)'); clearTimeout(dcT); dcT = setTimeout(() => loadLocalCameras(false).catch(() => {}), 400); }); } catch (_) {}
 
     const vidControls = $('video-controls-bar'), playBtn = $('vid-play-btn'), seekBar = $('vid-seek'), timeLabel = $('vid-time');
     const vid = primary.video;
