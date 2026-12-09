@@ -3187,8 +3187,18 @@ class AutoDartsEngine {
   async autoCalibrate() {
     this.stopDetection();
     const media = this.media;
+    // USB-Webcams liefern das erste Frame manchmal erst kurz nach dem Öffnen des Streams.
+    if (media && media.tagName === 'VIDEO' && !media.videoWidth) {
+      this.setStatus('Warte auf erstes Kamerabild …');
+      await new Promise(resolve => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; media.removeEventListener('loadeddata', finish); resolve(); } };
+        media.addEventListener('loadeddata', finish, { once: true });
+        setTimeout(finish, 2500);
+      });
+    }
     if (!media || !(media.videoWidth || media.naturalWidth)) {
-      this.setStatus('Kein Bild vorhanden');
+      this.setStatus('Kein Kamerabild vorhanden – Stream prüfen');
       return false;
     }
     this.setStatus('Auto-Erkennung läuft …');
@@ -4429,8 +4439,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         cams.filter(c => c.deviceId).forEach((cam, i) => {
           const val = 'device:' + cam.deviceId, opt = document.createElement('option');
           opt.value = val;
-          const other = usedBy[val] && usedBy[val] !== slot.name ? ` · in ${usedBy[val]} aktiv` : '';
-          opt.textContent = (cam.label || `Kamera ${i + 1}`) + other;
+          // Viele baugleiche USB-Webcams melden denselben Namen. Nummerierung macht
+          // die Geräte in der Liste unterscheidbar; ausgewählt wird weiterhin per deviceId.
+          const sameNameIndex = cams.filter((x, j) => x.kind === 'videoinput' &&
+            (x.label || '') === (cam.label || '') && j <= cams.indexOf(cam)).length;
+          const sameNameCount = cams.filter(x => x.kind === 'videoinput' &&
+            (x.label || '') === (cam.label || '')).length;
+          const displayName = cam.label || `USB-Kamera`;
+          const uniqueLabel = sameNameCount > 1 ? `${displayName} · Gerät ${sameNameIndex}` : displayName;
+          const other = usedBy[val] && usedBy[val] !== slot.name ? ` · bereits in ${usedBy[val]} gewählt` : '';
+          opt.textContent = uniqueLabel + other;
           slot.sourceSelect.append(opt);
         });
         if (prev && [...slot.sourceSelect.options].some(o => o.value === prev)) slot.sourceSelect.value = prev;
@@ -4460,32 +4478,72 @@ document.addEventListener('DOMContentLoaded', async () => {
       track.addEventListener('ended', () => console.warn(`[Kamera-Diagnose ${slot.name}] Videospur beendet`));
     }
 
+    // USB-Kameras nacheinander öffnen. Manche UVC-Treiber/USB-Hubs reagieren
+    // auf gleichzeitig gestartete getUserMedia-Aufrufe mit "Could not start video source".
+    let cameraOpenQueue = Promise.resolve();
     async function selectCameraSource(slot, val) {
-      if (slot.localStream) { slot.localStream.getTracks().forEach(t => t.stop()); slot.localStream = null; }
-      if (!val || val === 'remote') {
-        slot.camStatus.textContent = 'WebRTC bereit';
-        startReceiver(slot);
-        return;
-      }
-      if (slot.receiver) { slot.receiver.stop(); slot.receiver = null; }
-      const deviceId = val.slice('device:'.length);
-      slot.camStatus.textContent = 'Startet...';
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: hiRes.on ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { deviceId: { exact: deviceId } },
-          audio: false
-        });
-        slot.localStream = stream;
-        watchCameraSettings(slot, stream);
-        slot.camStatus.textContent = 'USB / Lokal';
-        loadLocalCameras(false).catch(() => {});
-        slot.pairStatus.textContent = 'Lokale Kamera';
-        lastActiveSlot = slot;
-        slot.engine.loadRemoteStream(stream);
-      } catch (e) {
+      const requestId = slot._cameraRequest = (slot._cameraRequest || 0) + 1;
+      const run = async () => {
+        if (requestId !== slot._cameraRequest || !slot.enabled) return;
+        if (slot.localStream) {
+          slot.localStream.getTracks().forEach(t => t.stop());
+          slot.localStream = null;
+        }
+        if (!val || val === 'remote') {
+          slot.camStatus.textContent = 'WebRTC bereit';
+          startReceiver(slot);
+          return;
+        }
+        if (slot.receiver) { slot.receiver.stop(); slot.receiver = null; }
+
+        const deviceId = val.slice('device:'.length);
+        // Verhindert, dass dieselbe physische Webcam versehentlich mehreren Slots zugeordnet wird.
+        const duplicate = slots.find(other => other !== slot && other.enabled &&
+          other.sourceSelect.value === val && other.localStream);
+        if (duplicate) {
+          slot.camStatus.textContent = `Bereits ${duplicate.name} zugeordnet`;
+          return;
+        }
+
+        slot.camStatus.textContent = 'USB-Kamera startet …';
+        const attempts = hiRes.on
+          ? [
+              { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 15, max: 20 } },
+              { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 20 } },
+              { deviceId: { exact: deviceId } }
+            ]
+          : [
+              { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 20 } },
+              { deviceId: { exact: deviceId } }
+            ];
+        let lastError = null;
+        for (const videoConstraints of attempts) {
+          if (requestId !== slot._cameraRequest || !slot.enabled) return;
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+            if (requestId !== slot._cameraRequest || !slot.enabled) {
+              stream.getTracks().forEach(t => t.stop());
+              return;
+            }
+            slot.localStream = stream;
+            watchCameraSettings(slot, stream);
+            slot.camStatus.textContent = 'USB / Lokal';
+            slot.pairStatus.textContent = 'Lokale Kamera';
+            lastActiveSlot = slot;
+            slot.engine.loadRemoteStream(stream);
+            loadLocalCameras(false).catch(() => {});
+            return;
+          } catch (e) {
+            lastError = e;
+            console.warn(`[Kamera] ${slot.name}: Startversuch fehlgeschlagen`, e.name, e.message);
+          }
+        }
         slot.camStatus.textContent = 'Fehler';
-        alert(`${slot.name}: Kamera konnte nicht gestartet werden (${e.message}).`);
-      }
+        const reason = lastError ? `${lastError.name}: ${lastError.message}` : 'Unbekannter Fehler';
+        alert(`${slot.name}: Kamera konnte nicht gestartet werden. ${reason}\n\nPrüfe, ob die Kamera von einem anderen Programm belegt ist und ob der USB-Hub genügend Bandbreite/Strom liefert.`);
+      };
+      cameraOpenQueue = cameraOpenQueue.then(run, run);
+      return cameraOpenQueue;
     }
 
     let fbDeps = null;
@@ -4530,6 +4588,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (slot.sourceSelect.value === 'remote') startReceiver(slot);
           else selectCameraSource(slot, slot.sourceSelect.value);
         } else {
+          slot._cameraRequest = (slot._cameraRequest || 0) + 1;
           if (slot.receiver) { slot.receiver.stop(); slot.receiver = null; }
           if (slot.localStream) { slot.localStream.getTracks().forEach(t => t.stop()); slot.localStream = null; }
           slot.engine.stopDetection();
