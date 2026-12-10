@@ -386,6 +386,16 @@
         .three-cam-calibration-toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:0 0 12px; }
         .three-cam-calibration-toolbar span { color:var(--text-muted); font-size:.78rem; }
         .three-cam-calibration-toolbar .btn-cal-auto { min-width:260px; }
+        .overlay-tuning { position:relative; z-index:2; color:#dbe5f3; font-size:.76rem; }
+        .overlay-tuning summary { cursor:pointer; padding:7px 10px; border:1px solid rgba(0,255,136,.3); border-radius:8px; background:rgba(0,255,136,.07); font-weight:600; }
+        .overlay-tuning[open] { flex:1 1 100%; display:grid; grid-template-columns:repeat(3,minmax(150px,1fr)) auto; gap:10px; align-items:center; padding:8px 10px; border:1px solid var(--glass-border); border-radius:9px; background:rgba(8,12,20,.96); }
+        .overlay-tuning[open] summary { grid-column:1/-1; }
+        .overlay-slider { display:grid; grid-template-columns:auto auto; gap:4px 8px; align-items:center; }
+        .overlay-slider input, .overlay-slider select { grid-column:1/-1; width:100%; accent-color:var(--accent); }
+        .overlay-slider select { background:#101522; color:#fff; border:1px solid var(--glass-border); border-radius:6px; padding:5px; }
+        .overlay-slider output { justify-self:end; color:var(--accent); font-variant-numeric:tabular-nums; }
+        .overlay-reset { background:rgba(255,255,255,.07); border:1px solid var(--glass-border); color:#fff; border-radius:7px; padding:7px 10px; cursor:pointer; }
+        @media(max-width:700px) { .overlay-tuning[open] { grid-template-columns:1fr 1fr; } .overlay-tuning[open] summary { grid-column:1/-1; } }
         .camera-view.is-calibrating { position: fixed; inset: 10px; z-index: 60; padding: 10px; background: #0b0e19; border-radius: 14px; border-color: rgba(0, 255, 136, .5); box-shadow: 0 20px 60px rgba(0, 0, 0, .7); }
         .camera-view.is-calibrating .camera-active-body { gap: 8px; }
 
@@ -869,6 +879,14 @@
                   <div class="three-cam-calibration-toolbar">
                     <button class="btn-cal-auto" id="btn-auto-all-cameras" type="button">✦ Alle 3 Kameras automatisch kalibrieren</button>
                     <span>Jede Kamera wird einzeln erkannt und perspektivisch korrigiert.</span>
+                    <details class="overlay-tuning" id="overlay-tuning">
+                      <summary>Spinnen-Overlay feinjustieren</summary>
+                      <label class="overlay-slider"><span>Transparenz</span><output id="overlay-opacity-value">92%</output><input id="overlay-opacity" type="range" min="10" max="100" step="1" value="92" aria-label="Transparenz der Spinnen-Grafik"></label>
+                      <label class="overlay-slider"><span>Kamera für Position</span><select id="overlay-camera-select" aria-label="Kamera für Positionskorrektur"><option value="0">Kamera 1</option><option value="1">Kamera 2</option><option value="2">Kamera 3</option></select></label>
+                      <label class="overlay-slider"><span>Position X (Modell-px)</span><output id="overlay-x-value">0.0</output><input id="overlay-x" type="range" min="-8" max="8" step="0.1" value="0" aria-label="Horizontale Position der Spinnen-Grafik"></label>
+                      <label class="overlay-slider"><span>Position Y (Modell-px)</span><output id="overlay-y-value">0.0</output><input id="overlay-y" type="range" min="-8" max="8" step="0.1" value="0" aria-label="Vertikale Position der Spinnen-Grafik"></label>
+                      <button class="overlay-reset" id="overlay-reset" type="button">Position dieser Kamera zurücksetzen</button>
+                    </details>
                   </div>
                   <div class="dual-camera-grid" id="dual-camera-grid">
                     
@@ -1758,7 +1776,9 @@ class AutoBoardDetector {
   static fitCrossings(gray, gw, gh, Hb, opts = {}) {
     // Bei steilen Kamerawinkeln ändert sich die Pixel/mm-Skalierung über das Board.
     // Deshalb Suchradius und zulässige Verschiebung lokal aus der Homographie ableiten.
-    const minNeeded = gw < 900 ? 12 : 16;
+    // Hohe Untergrenze verhindert, dass eine gute Geometrie mit nur wenigen
+    // zufälligen Kanten als präzise Drahtkalibrierung durchgeht.
+    const minNeeded = gw < 900 ? 20 : 28;
     const cr = AutoBoardDetector.crossings(), src = [], dst = [];
     for (const c of cr) {
       const p = Homography.apply(Hb, c.bx, c.by);
@@ -1861,7 +1881,7 @@ class AutoBoardDetector {
               const dev = ptsA.reduce((sum, q, i) => sum + Math.hypot(q.x - ptsB[i].x, q.y - ptsB[i].y), 0) / ptsA.length / pxmm0;
               // Tolerante Plausibilitätsprüfung: einzelne fehlende/ungenau erkannte
               // Drahtkreuzungen dürfen die automatische Kalibrierung nicht unnötig verhindern.
-              if (fc.n >= 14 && fc.rms <= 3.0 && dev <= (isLowRes ? 4.5 : 3.5)) {
+              if (fc.n >= 20 && fc.rms <= 1.25 && dev <= (isLowRes ? 1.8 : 1.25)) {
                 const sx = gw / srcW, sy = gh / srcH;
                 autoMatrix = fc.Hcb.map(row => [row[0] * sx, row[1] * sy, row[2]]);
                 points = ptsB;
@@ -1994,17 +2014,32 @@ function merge(a, b) {
   return out;
 }
 
-function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(255,220,0,.9)', distFn = null) {
-  const P = (x, y) => { const q = Homography.apply(Hinv, x, y); return distFn ? distFn(q) : q; };
-  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 1;
+const OVERLAY_TUNING_KEY = 'dartly_spider_overlay_tuning_v1';
+function loadOverlayTuning() {
+  try {
+    const v = JSON.parse(localStorage.getItem(OVERLAY_TUNING_KEY) || '{}');
+    const xs = Array.isArray(v.xByCam) ? v.xByCam : [Number(v.x || 0), 0, 0];
+    const ys = Array.isArray(v.yByCam) ? v.yByCam : [Number(v.y || 0), 0, 0];
+    return { opacity: Math.max(.1, Math.min(1, Number(v.opacity ?? .92))), xByCam: [0,1,2].map(i => Math.max(-8, Math.min(8, Number(xs[i] || 0)))), yByCam: [0,1,2].map(i => Math.max(-8, Math.min(8, Number(ys[i] || 0)))) };
+  } catch (_) { return { opacity: .92, xByCam: [0,0,0], yByCam: [0,0,0] }; }
+}
+let overlayTuning = loadOverlayTuning();
+function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(0,255,136,.92)', distFn = null, adjust = overlayTuning) {
+  const P = (x, y) => { const q = Homography.apply(Hinv, x + (adjust.x || 0), y + (adjust.y || 0)); return distFn ? distFn(q) : q; };
+  ctx.save(); ctx.globalAlpha *= adjust.opacity ?? overlayTuning.opacity; ctx.strokeStyle = color; ctx.lineWidth = 1.35; ctx.lineJoin = 'round';
+  // Ringdrähte: in viele Segmente aufteilen, damit die projizierten Kegelschnitte
+  // auch bei steiler Perspektive glatt und deckungsgleich erscheinen.
   for (const r of Object.values(radii)) {
     ctx.beginPath();
-    for (let i = 0; i <= 72; i++) {
-      const t = i / 72 * Math.PI * 2, p = P(BOARD.cx + r * Math.cos(t), BOARD.cy + r * Math.sin(t));
+    for (let i = 0; i <= 180; i++) {
+      const t = i / 180 * Math.PI * 2, p = P(BOARD.cx + r * Math.cos(t), BOARD.cy + r * Math.sin(t));
       i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
     }
     ctx.stroke();
   }
+  // Spinne: exakt die 20 bekannten radialen Drahtlinien, transformiert mit
+  // der pro Kamera separat geschätzten Homographie.
+  ctx.lineWidth = 1.6;
   for (let k = 0; k < 20; k++) {
     const t = (9 + 18 * k - 90) * Math.PI / 180;
     const a = P(BOARD.cx + radii.singleBull * Math.cos(t), BOARD.cy + radii.singleBull * Math.sin(t));
@@ -3215,7 +3250,7 @@ class AutoDartsEngine {
 
     // Automatik: direkte Homographie aus den tatsächlich erkannten Drahtkreuzungen.
     // Die Mindestzahl und Qualitätsgrenzen sind bewusst fehlertolerant gewählt.
-    if (r && r.autoMatrix && r.crossings >= 14 && r.crossingRms <= 3.0) {
+    if (r && r.autoMatrix && r.crossings >= 20 && r.crossingRms <= 1.25) {
       try {
         const H = r.autoMatrix;
         this.applyHomography(H);
@@ -3286,7 +3321,7 @@ class AutoDartsEngine {
     if (!on || !this.Hinv || !this.camSize) return;
     const c = this.gridCvs = el('canvas', 'adv-cal-canvas'); c.style.pointerEvents = 'none';
     c.width = this.camSize.w; c.height = this.camSize.h;
-    drawBoardOverlay(c.getContext('2d'), this.Hinv, this.cfg.radii, undefined, p => this.dist(p));
+    drawBoardOverlay(c.getContext('2d'), this.Hinv, this.cfg.radii, undefined, p => this.dist(p), { opacity: overlayTuning.opacity, x: overlayTuning.xByCam[this._overlayIndex || 0], y: overlayTuning.yByCam[this._overlayIndex || 0] });
     this.cfg.container.append(c);
     alignContainedCanvas(c, this.cfg.container, this.camSize.w, this.camSize.h);
     if (this.markCvs) this.cfg.container.append(this.markCvs);
@@ -4377,6 +4412,38 @@ document.addEventListener('DOMContentLoaded', async () => {
       return engine;
     });
     const engines = active;
+    engines.forEach((e, i) => { e._overlayIndex = i; });
+    const opacityInput = $('overlay-opacity'), xInput = $('overlay-x'), yInput = $('overlay-y'), cameraSelect = $('overlay-camera-select');
+    const selectedOverlayCam = () => Math.max(0, Math.min(2, Number(cameraSelect?.value || 0)));
+    const renderOverlayTuning = () => {
+      const i = selectedOverlayCam();
+      if (opacityInput) opacityInput.value = String(Math.round(overlayTuning.opacity * 100));
+      if (xInput) xInput.value = String(overlayTuning.xByCam[i]);
+      if (yInput) yInput.value = String(overlayTuning.yByCam[i]);
+      const ov = $('overlay-opacity-value'), xv = $('overlay-x-value'), yv = $('overlay-y-value');
+      if (ov) ov.value = `${Math.round(overlayTuning.opacity * 100)}%`;
+      if (xv) xv.value = overlayTuning.xByCam[i].toFixed(1);
+      if (yv) yv.value = overlayTuning.yByCam[i].toFixed(1);
+    };
+    const refreshSpiderOverlays = () => engines.forEach(e => { if (e.H) e.showGrid(true); });
+    const saveOverlayTuning = event => {
+      const i = selectedOverlayCam();
+      overlayTuning.opacity = Number(opacityInput?.value || 92) / 100;
+      overlayTuning.xByCam[i] = Number(xInput?.value || 0);
+      overlayTuning.yByCam[i] = Number(yInput?.value || 0);
+      localStorage.setItem(OVERLAY_TUNING_KEY, JSON.stringify(overlayTuning));
+      renderOverlayTuning(); refreshSpiderOverlays();
+    };
+    [opacityInput, xInput, yInput].forEach(input => input?.addEventListener('input', saveOverlayTuning));
+    cameraSelect?.addEventListener('change', renderOverlayTuning);
+    $('overlay-reset')?.addEventListener('click', () => {
+      const i = selectedOverlayCam();
+      overlayTuning = { opacity: .92, xByCam: overlayTuning.xByCam.slice(), yByCam: overlayTuning.yByCam.slice() };
+      overlayTuning.xByCam[i] = 0; overlayTuning.yByCam[i] = 0;
+      localStorage.setItem(OVERLAY_TUNING_KEY, JSON.stringify(overlayTuning));
+      renderOverlayTuning(); refreshSpiderOverlays();
+    });
+    renderOverlayTuning();
     const allAutoBtn = $('btn-auto-all-cameras');
     if (allAutoBtn) allAutoBtn.onclick = async () => {
       const targets = activeSlots().filter(s => s.engine && s.engine.media && (s.engine.media.videoWidth || s.engine.media.naturalWidth));
