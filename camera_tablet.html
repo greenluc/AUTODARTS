@@ -878,7 +878,7 @@
                 <div class="live-camera-column">
                   <div class="three-cam-calibration-toolbar">
                     <button class="btn-cal-auto" id="btn-auto-all-cameras" type="button">✦ Alle 3 Kameras automatisch kalibrieren</button>
-                    <span>Jede Kamera wird einzeln erkannt und perspektivisch korrigiert.</span>
+                    <span>Jede Kamera erhält eine unabhängige Kalibrierung; der Sammelknopf startet drei getrennte Läufe.</span>
                     <details class="overlay-tuning" id="overlay-tuning">
                       <summary>Spinnen-Overlay feinjustieren</summary>
                       <label class="overlay-slider"><span>Transparenz</span><output id="overlay-opacity-value">92%</output><input id="overlay-opacity" type="range" min="10" max="100" step="1" value="92" aria-label="Transparenz der Spinnen-Grafik"></label>
@@ -1459,6 +1459,69 @@ const AUTO_LEVELS = {
   5: { name: 'Maximal',  widths: [720, 900, 1200, 1600],        minFp: 0.48, sub: { maxW: 2400, iters: 14, ring: 240 }, cross: true },
 };
 
+function multiply3(A, B) {
+  return A.map((row, i) => row.map((_, j) => row.reduce((sum, v, k) => sum + v * B[k][j], 0)));
+}
+
+// Zeigt die erkannte Board-Geometrie sofort als Overlay. Wenn OCR die Zahl 20
+// nicht sicher findet, kann der Nutzer 20 und die gegenüberliegende 3 anklicken.
+function pickBoardOrientation(media, HimageToBoard, radii, cameraName = 'Kamera') {
+  return new Promise(resolve => {
+    const w = media.videoWidth || media.naturalWidth, h = media.videoHeight || media.naturalHeight;
+    if (!w || !h) { resolve(null); return; }
+    const backdrop = el('div', 'dartly-orient-backdrop');
+    Object.assign(backdrop.style, { position:'fixed', inset:'0', zIndex:'99999', background:'rgba(3,8,18,.94)', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:'16px', color:'#fff', fontFamily:'system-ui,sans-serif' });
+    const title = el('div'); title.textContent = `${cameraName}: Ausrichtung festlegen`;
+    Object.assign(title.style, { fontSize:'20px', fontWeight:'700', marginBottom:'6px', textAlign:'center' });
+    const msg = el('div'); msg.textContent = 'Die erkannte Spinne liegt bereits über dem Bild. Klicke zuerst genau auf die Zahl 20 und danach auf die gegenüberliegende Zahl 3.';
+    Object.assign(msg.style, { maxWidth:'850px', textAlign:'center', marginBottom:'12px', lineHeight:'1.4' });
+    const wrap = el('div'); Object.assign(wrap.style, { position:'relative', width:'min(94vw, 1100px)', maxHeight:'70vh', display:'flex', justifyContent:'center', alignItems:'center' });
+    const cvs = document.createElement('canvas'); cvs.width=w; cvs.height=h; Object.assign(cvs.style,{ width:'100%', height:'auto', maxHeight:'70vh', objectFit:'contain', border:'1px solid #64748b', borderRadius:'8px', touchAction:'none' });
+    const ctx = cvs.getContext('2d');
+    const inv = Homography.invert(HimageToBoard);
+    if (!inv) { resolve(null); return; }
+    ctx.drawImage(media,0,0,w,h);
+    drawBoardOverlay(ctx, inv, radii, 'rgba(0,255,136,.95)', null, {opacity:.9,x:0,y:0});
+    wrap.append(cvs);
+    const actions = el('div'); Object.assign(actions.style,{display:'flex',gap:'10px',marginTop:'12px',flexWrap:'wrap',justifyContent:'center'});
+    const cancel=el('button','btn-cal-manual','Abbrechen');
+    const reset=el('button','btn-cal-manual','Punkte zurücksetzen');
+    Object.assign(cancel.style,{padding:'10px 16px'}); Object.assign(reset.style,{padding:'10px 16px'});
+    actions.append(reset,cancel);
+    let picked=[];
+    const mark=(p,n,color)=>{ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=Math.max(2,w/500);ctx.beginPath();ctx.arc(p.x,p.y,Math.max(8,w/100),0,Math.PI*2);ctx.stroke();ctx.font=`bold ${Math.max(14,w/55)}px system-ui`;ctx.fillText(String(n),p.x+10,p.y-10);ctx.restore();};
+    const redraw=()=>{ctx.clearRect(0,0,w,h);ctx.drawImage(media,0,0,w,h);drawBoardOverlay(ctx,inv,radii,'rgba(0,255,136,.95)',null,{opacity:.9,x:0,y:0});picked.forEach((p,i)=>mark(p,i===0?'20':'3',i===0?'#ffcf33':'#38bdf8'));};
+    const close=value=>{backdrop.remove();resolve(value);};
+    cvs.addEventListener('pointerdown',e=>{
+      if(picked.length>=2)return;
+      const r=cvs.getBoundingClientRect(), p={x:(e.clientX-r.left)*w/r.width,y:(e.clientY-r.top)*h/r.height};
+      const q=Homography.apply(HimageToBoard,p.x,p.y), rad=Math.hypot(q.x-BOARD.cx,q.y-BOARD.cy);
+      if(rad<80 || rad>230){msg.textContent='Bitte direkt auf die äußere Zahlenbeschriftung klicken, nicht auf die Mitte oder den Rand.';return;}
+      picked.push(p); redraw();
+      if(picked.length===1) msg.textContent='20 markiert. Jetzt bitte die gegenüberliegende Zahl 3 anklicken.';
+      else msg.textContent='Beide Zahlen markiert. Prüfe die Markierungen und bestätige mit „Ausrichtung übernehmen“. 20 und 3 müssen gegenüberliegen.';
+      confirm.disabled=picked.length!==2;
+    });
+    reset.onclick=()=>{picked=[];redraw();msg.textContent='Klicke zuerst genau auf die Zahl 20 und danach auf die gegenüberliegende Zahl 3.';confirm.disabled=true;};
+    cancel.onclick=()=>close(null);
+    const confirm=el('button','btn-cal-auto','Ausrichtung übernehmen'); Object.assign(confirm.style,{padding:'10px 16px'});confirm.disabled=true;actions.append(confirm);
+    confirm.onclick=()=>{
+      if(picked.length!==2)return;
+      const q=picked.map(p=>Homography.apply(HimageToBoard,p.x,p.y));
+      const a=q.map(v=>Math.atan2(v.y-BOARD.cy,v.x-BOARD.cx));
+      const diff=Math.abs(Math.atan2(Math.sin(a[1]-a[0]),Math.cos(a[1]-a[0])));
+      if(Math.abs(Math.PI-diff)>18*Math.PI/180){msg.textContent='Die markierten Zahlen liegen nicht annähernd gegenüber. Bitte neu markieren.';return;}
+      // Boardwinkel: 20 = -90°, 3 = +90°. Beide Klicks fließen in die Rotation ein.
+      const d1=-Math.PI/2-a[0], d2=Math.PI/2-a[1];
+      const delta=Math.atan2(Math.sin(d1)+Math.sin(d2),Math.cos(d1)+Math.cos(d2));
+      const c=Math.cos(delta), sn=Math.sin(delta), cx=BOARD.cx, cy=BOARD.cy;
+      const T=[[c,-sn,cx-c*cx+sn*cy],[sn,c,cy-sn*cx-c*cy],[0,0,1]];
+      close(multiply3(T,HimageToBoard));
+    };
+    backdrop.append(title,msg,wrap,actions);document.body.append(backdrop);
+  });
+}
+
 class AutoBoardDetector {
   static sectorPattern(sm, w, h, cx, cy, A, f) {
     const L = new Float64Array(360); let nan = 0, sum = 0;
@@ -1825,6 +1888,57 @@ class AutoBoardDetector {
     return { gray: AutoBoardDetector.blur(g, gw, gh, sigma), gw, gh };
   }
 
+  static async recognizeTwenty(media, HimageToBoard, srcW, srcH) {
+    // OCR ist die unabhängige Auflösungsprüfung für die 180°-Mehrdeutigkeit
+    // des alternierenden Hell-Dunkel-Sektormusters. Ohne echte "20"-Beschriftung
+    // wird keine freigegebene Kalibrierung erzeugt.
+    if (!window.Tesseract) {
+      if (!window.__dartlyTesseractLoad) window.__dartlyTesseractLoad = new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+        sc.async = true; sc.onload = () => resolve(window.Tesseract); sc.onerror = () => reject(new Error('OCR-Bibliothek konnte nicht geladen werden'));
+        document.head.appendChild(sc);
+      });
+      await window.__dartlyTesseractLoad;
+    }
+    if (!window.__dartlyOcrWorker) {
+      window.__dartlyOcrWorker = await window.Tesseract.createWorker('eng');
+      await window.__dartlyOcrWorker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '11' });
+    }
+    const scale = Math.min(3, Math.max(2, 1800 / Math.max(srcW, srcH)));
+    const c = document.createElement('canvas'); c.width = Math.round(srcW * scale); c.height = Math.round(srcH * scale);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(media, 0, 0, c.width, c.height);
+    const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+    // Graustufen + milde Kontrastspreizung, ohne die Farbbildvorschau anzutasten.
+    for (let i = 0; i < d.length; i += 4) {
+      const v = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2];
+      const q = Math.max(0, Math.min(255, (v - 105) * 1.55 + 128));
+      d[i] = d[i+1] = d[i+2] = q;
+    }
+    g.putImageData(im, 0, 0);
+    const { data } = await window.__dartlyOcrWorker.recognize(c);
+    const hits = [];
+    for (const word of (data.words || [])) {
+      const digits = String(word.text || '').replace(/[^0-9]/g, '');
+      if (digits !== '20' || (word.confidence ?? 0) < 25 || !word.bbox) continue;
+      const x = (word.bbox.x0 + word.bbox.x1) / (2 * scale);
+      const y = (word.bbox.y0 + word.bbox.y1) / (2 * scale);
+      const q = Homography.apply(HimageToBoard, x, y);
+      const dx = q.x - BOARD.cx, dy = q.y - BOARD.cy, radius = Math.hypot(dx, dy);
+      if (!Number.isFinite(radius) || radius < 84 || radius > 109) continue;
+      const deg = Math.atan2(dy, dx) * 180 / Math.PI;
+      const topErr = Math.abs((((deg + 90 + 180) % 360) + 360) % 360 - 180);
+      const bottomErr = Math.abs((((deg - 90 + 180) % 360) + 360) % 360 - 180);
+      if (Math.min(topErr, bottomErr) <= 19) hits.push({ side: topErr <= bottomErr ? 'top' : 'bottom', confidence: word.confidence, radius, angleError: Math.min(topErr, bottomErr) });
+    }
+    hits.sort((a,b) => (b.confidence - a.confidence) || (a.angleError - b.angleError));
+    if (!hits.length) return { ok: false, reason: 'Zahl 20 auf dem äußeren Zahlenring nicht sicher gelesen' };
+    if (hits.length > 1 && hits[0].side !== hits[1].side && Math.abs(hits[0].confidence - hits[1].confidence) < 12)
+      return { ok: false, reason: 'Mehrere widersprüchliche 20-Erkennungen' };
+    return { ok: true, side: hits[0].side, confidence: hits[0].confidence, angleError: hits[0].angleError };
+  }
+
   static async detect(media, cfg, progress = () => {}) {
     const srcW = media.videoWidth || media.naturalWidth, srcH = media.videoHeight || media.naturalHeight;
     if (!srcW || !srcH) throw new Error('kein Bild vorhanden');
@@ -1892,9 +2006,29 @@ class AutoBoardDetector {
         if (!autoMatrix) points = toSrc(Hb, gw, gh);
       }
     }
+    let orientationKnown = false, orientationEvidence = null;
+    if (autoMatrix) {
+      progress('Prüfe 20er-Ausrichtung per Beschriftungserkennung …');
+      try {
+        const orient = await AutoBoardDetector.recognizeTwenty(media, autoMatrix, srcW, srcH);
+        if (orient.ok) {
+          orientationKnown = true; orientationEvidence = orient;
+          if (orient.side === 'bottom') {
+            // 180°-Flip im normierten Boardraum: Bildgeometrie bleibt unverändert,
+            // nur die Zuordnung der Sektoren wird eindeutig auf die echte 20 gedreht.
+            const T = [[-1,0,2*BOARD.cx],[0,-1,2*BOARD.cy],[0,0,1]], H = autoMatrix;
+            autoMatrix = T.map((row,i) => row.map((_,j) => row.reduce((sum,v,k) => sum + v*H[k][j],0)));
+            const inv = Homography.invert(autoMatrix);
+            if (inv) points = CALIB_TARGETS.map(t => Homography.apply(inv, t.x, t.y));
+          }
+        } else orientationEvidence = orient;
+      } catch (e) { orientationEvidence = { ok:false, reason: e?.message || 'OCR fehlgeschlagen' }; }
+      // Geometrie bleibt auch bei unklarer Zahlenausrichtung erhalten:
+      // sie wird als Spinnen-Overlay angezeigt und kann anschließend manuell orientiert werden.
+    }
     const pxPerMm = pxPerMmFromAnchors(points);
     const confidence = Math.min(1, 0.55 * best.fp + 0.45 * Math.min(1, best.lad / 0.72));
-    return { points, autoMatrix, fp: best.fp, confidence, width: best.width, ms: Math.round(performance.now() - t0), refined, crossings, crossingsFound, crossingRms, pxPerMm, uncertain };
+    return { points, autoMatrix, orientationKnown, orientationEvidence, fp: best.fp, confidence, width: best.width, ms: Math.round(performance.now() - t0), refined, crossings, crossingsFound, crossingRms, pxPerMm, uncertain };
   }
 }
 
@@ -3252,7 +3386,13 @@ class AutoDartsEngine {
     // Die Mindestzahl und Qualitätsgrenzen sind bewusst fehlertolerant gewählt.
     if (r && r.autoMatrix && r.crossings >= 20 && r.crossingRms <= 1.25) {
       try {
-        const H = r.autoMatrix;
+        let H = r.autoMatrix, manualOrientation = false;
+        if (!r.orientationKnown) {
+          this.setStatus('Spinne erkannt – Ausrichtung unklar. Bitte 20 und 3 markieren …');
+          H = await pickBoardOrientation(media, H, this.cfg.radii, this.cfg.name || `Kamera ${((this._overlayIndex || 0) + 1)}`);
+          if (!H) { this.setStatus('Ausrichtung nicht festgelegt. Die erkannte Spinne wurde nicht als kalibriert gespeichert.'); return false; }
+          manualOrientation = true;
+        }
         this.applyHomography(H);
         this.k1 = 0;
         const W = media.videoWidth || media.naturalWidth, HH = media.videoHeight || media.naturalHeight;
@@ -3260,11 +3400,11 @@ class AutoDartsEngine {
           k1: 0, matrix: H, width: W, height: HH,
           method: 'auto-all-wire-crossings',
           geometry: { boardDiameterMm: 340, outerRadiusMm: 170, modelSize: BOARD.size, modelOuterRadius: BOARD.rOuter, aspectRatio: 1 },
-          quality: { crossingCount: r.crossings, crossingCandidates: r.crossingsFound, crossingRmsModelPx: r.crossingRms, pxPerMm: r.pxPerMm, confidence: r.confidence, detectorScore: r.fp },
+          quality: { crossingCount: r.crossings, crossingCandidates: r.crossingsFound, crossingRmsModelPx: r.crossingRms, pxPerMm: r.pxPerMm, confidence: r.confidence, detectorScore: r.fp, orientation: manualOrientation ? { method: 'manual-20-and-3' } : r.orientationEvidence },
           savedAt: Date.now()
         }));
         const distCm = DartLocator.estimateCameraDistance(H, W, HH);
-        this.setStatus(`Automatisch kalibriert · ${r.crossings}/${r.crossingsFound} Kreuzungen · Fehler ${r.crossingRms.toFixed(2)} Modell-px · ${Math.round(r.confidence * 100)} %`);
+        this.setStatus(`${manualOrientation ? 'Spinne erkannt und Ausrichtung manuell bestätigt' : 'Automatisch kalibriert'} · ${r.crossings}/${r.crossingsFound} Kreuzungen · Fehler ${r.crossingRms.toFixed(2)} Modell-px · ${Math.round(r.confidence * 100)} %`);
         this.emit('calibrated', { matrix: H, method: 'auto-all-wire-crossings', distanceCm: distCm, crossingCount: r.crossings, crossingCandidates: r.crossingsFound, rms: r.crossingRms });
         this.showGrid(true);
         if (!this.isScreenshotMode && (this.running || !this.timer)) this.beginDetection();
@@ -3274,6 +3414,10 @@ class AutoDartsEngine {
       }
     }
 
+    if (r && r.orientationEvidence && !r.orientationKnown && !r.autoMatrix) {
+      this.setStatus(`Board erkannt, aber keine ausreichend genaue Spinnen-Geometrie (${r.orientationEvidence?.reason || 'Ausrichtung unklar'}).`);
+      return false;
+    }
     if (!r || !r.points || r.points.length !== ANCHOR_COUNT) {
       this.setStatus('Keine sichere automatische Kalibrierung. Board vollständig sichtbar halten, Fokus/Beleuchtung prüfen und erneut versuchen.');
       return false;
@@ -4263,7 +4407,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const tri = { on: false, auto: true, clusters: [], seq: 0, windowMs: 2000, matchUnits: 14, rayMatchMm: 6, axisWeight: 0.5, last: '', bias: {}, warn: '' };
     const triToggle = $('tri-cams'), triStatus = $('tri-status');
     try { const sv = localStorage.getItem('dartly_tri'); if (sv !== null) tri.auto = false; tri.on = sv === '1'; triToggle.checked = sv === null ? true : sv === '1'; } catch (_) {}
-    const triActive = () => tri.on || (tri.auto && activeSlots().length >= 2);
+    const triActive = () => tri.on || (tri.auto && activeSlots().length >= 3);
     // Position jeder kalibrierten Kamera um das Board (Azimut) – zeigt, ob die ~120°-Anordnung wirklich stimmt.
     function cameraLayout() {
       const az = [];
@@ -4281,7 +4425,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const ideal = 360 / az.length, worst = Math.max(...gaps.map(g => Math.abs(g - ideal)));
       return ` · Lage: ${az.map(a => `${a.name.replace('Kamera ', 'K')} ${a.deg.toFixed(0)}°`).join(' / ')} (Abstände ${gaps.map(g => g.toFixed(0) + '°').join(' / ')})` + (worst > 40 ? ' ⚠ weit von gleichmäßiger Verteilung' : '');
     }
-    const paintTri = () => { triStatus.textContent = !triActive() ? 'Aus – jede Kamera zählt einzeln' : ((tri.last ? tri.last : (activeSlots().length < 2 ? 'An – es ist nur 1 Kamera aktiv' : 'An – wartet auf Treffer')) + cameraLayout() + (tri.warn || '')); };
+    const paintTri = () => { triStatus.textContent = !triActive() ? 'Aus – jede Kamera zählt einzeln' : ((tri.last ? tri.last : (activeSlots().length < 3 ? `Wartet auf 3 Kameras (aktuell ${activeSlots().length})` : 'An – wartet auf drei Treffer')) + cameraLayout() + (tri.warn || '')); };
     bindEvent('tri-cams', 'change', ev => { tri.auto = false; tri.on = ev.target.checked; tri.clusters = []; tri.last = ''; try { localStorage.setItem('dartly_tri', tri.on ? '1' : '0'); } catch (_) {} paintTri(); });
     paintTri();
     function triHit(slot, engine, res) {
@@ -4298,13 +4442,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       cl.members.push(entry);
       const n = cl.members.length, dets = cl.members.filter(m => m.det), P = engine.cfg.physics || {};
       let out = res, label = slot.name;
-      if (n > 1) {
+      if (n < 3) {
+        tri.last = `${n}/3 Kameras stimmen bisher überein · warte auf weitere Ansicht`;
+        paintTri();
+        return;
+      }
+      if (n === 3) {
+        const uniqueCameras = new Set(cl.members.map(m => m.slot.id));
+        if (uniqueCameras.size !== 3 || dets.length !== 3) {
+          tri.last = 'Treffer verworfen: nicht alle drei Kameras liefern eine gültige Einzelmessung'; paintTri(); return;
+        }
         const cf = m => Math.max(0.15, Math.min(1, m.res.confidence || 0.4)), meanConf = cl.members.reduce((s, m) => s + cf(m), 0) / n;
-        const f = dets.length >= 2 ? MultiCam.fuse(dets.map(m => ({ ...m.det, conf: cf(m), name: m.slot.name })), { depthU: (P.depthMm || 0) / MM_PER_UNIT, axisWeight: tri.axisWeight }) : null;
-        let fx, fy, spread, method;
-        if (f) { fx = f.x; fy = f.y; spread = f.spreadMm; method = f.method; }
-        else { const sw = cl.members.reduce((s, m) => s + cf(m), 0); fx = cl.members.reduce((s, m) => s + m.res.board.x * cf(m), 0) / sw; fy = cl.members.reduce((s, m) => s + m.res.board.y * cf(m), 0) / sw;
-          spread = Math.max(...cl.members.map(m => Math.hypot(m.res.board.x - fx, m.res.board.y - fy))) * MM_PER_UNIT; method = 'Mittelwert (ohne Strahlen)'; }
+        const f = MultiCam.fuse(dets.map(m => ({ ...m.det, conf: cf(m), name: m.slot.name })), { depthU: (P.depthMm || 0) / MM_PER_UNIT, axisWeight: tri.axisWeight });
+        if (!f) { tri.last = 'Treffer verworfen: drei Kamerastrahlen ergeben keine sichere gemeinsame Lösung'; paintTri(); return; }
+        const fx = f.x, fy = f.y, spread = f.spreadMm, method = f.method;
+        if (!Number.isFinite(spread) || spread > 8) {
+          tri.last = `3 Kameras erkannt, aber uneinig (${spread.toFixed(1)} mm Abweichung) · Treffer verworfen`;
+          paintTri();
+          return;
+        }
         out = Scoring.fromBoard(fx, fy, engine.cfg.radii);
         Object.assign(out, { fused: true, triangulated: !!f, cameras: n, cam: res.cam, boardFlight: res.boardFlight, dartId: res.dartId, cameraAgreement: spread,
           confidence: Math.max(0, Math.min(0.99, meanConf * (f && f.geom ? 0.6 + 0.4 * f.geom.pairQ : 1) * Math.exp(-spread / 12) + 0.08 * (n - 1))), triMethod: method, triRejected: f ? f.rejected.map(i => dets[i].slot ? dets[i].slot.name : dets[i].name) : [], tiltDeg: (f && f.tiltDeg != null) ? f.tiltDeg : res.tiltDeg, dartLengthMm: f && f.lengthMm ? f.lengthMm : res.dartLengthMm });
@@ -4446,62 +4602,35 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderOverlayTuning();
     const allAutoBtn = $('btn-auto-all-cameras');
     if (allAutoBtn) allAutoBtn.onclick = async () => {
-      const targets = activeSlots().filter(s => s.engine && s.engine.media && (s.engine.media.videoWidth || s.engine.media.naturalWidth));
-      if (targets.length !== 3) {
-        targets.forEach(s => s.engine.setStatus('Kamerabild bereit – warte auf alle drei Kameras.'));
-        const missing = 3 - targets.length;
-        alert(`Für die gemeinsame Kalibrierung müssen alle 3 Kameras ein Bild liefern. Noch ${missing} Kamera(s) fehlen.`);
-        return;
-      }
+      const allSlots = activeSlots();
+      const ready = allSlots.filter(s => s.engine && s.engine.media && (s.engine.media.videoWidth || s.engine.media.naturalWidth));
+      if (!ready.length) { alert('Es ist noch kein Kamerabild verfügbar.'); return; }
       allAutoBtn.disabled = true;
       const oldText = allAutoBtn.textContent;
-      // Transaktion: bei Teilerfolg einer Kamera werden Matrizen und gespeicherte Daten
-      // aller drei Slots auf den Zustand vor dem Start zurückgesetzt.
-      const snapshot = targets.map(s => ({
-        slot: s, H: s.engine.H ? s.engine.H.map(r => r.slice()) : null,
-        k1: s.engine.k1 || 0, saved: localStorage.getItem(s.engine.lsKey),
-        wasRunning: !!s.engine.running
-      }));
-      let committed = false;
+      const failed = [];
       try {
-        for (let i = 0; i < targets.length; i++) {
-          const s = targets[i];
-          allAutoBtn.textContent = `${s.name}: automatische Kalibrierung ${i + 1}/3 …`;
+        for (let i = 0; i < ready.length; i++) {
+          const s = ready[i];
+          allAutoBtn.textContent = `${s.name}: eigene Kalibrierung ${i + 1}/${ready.length} …`;
           lastActiveSlot = s;
-          const ok = await s.engine.autoCalibrate();
-          if (!ok) {
-            allAutoBtn.textContent = `${s.name}: unsicher – alle Ergebnisse zurückgesetzt`;
-            for (const x of snapshot) {
-              const e = x.slot.engine;
-              e.stopDetection(); e.k1 = x.k1;
-              if (x.H) e.applyHomography(x.H); else { e.H = e.Hinv = null; }
-              if (x.saved == null) localStorage.removeItem(e.lsKey); else localStorage.setItem(e.lsKey, x.saved);
-              e.showGrid(!!x.H);
-              e.setStatus(x.H ? 'Vorherige Kalibrierung wiederhergestellt – Gruppenlauf nicht freigegeben.' : 'Gruppenkalibrierung nicht freigegeben.');
-              if (x.wasRunning && x.H) e.beginDetection();
-            }
-            return;
+          // Jeder Engine-Aufruf schätzt und speichert nur die Matrix dieses Slots.
+          // Fehler einer Ansicht ändern keine der anderen Kamera-Kalibrierungen.
+          try {
+            if (!await s.engine.autoCalibrate()) failed.push(s.name);
+          } catch (err) {
+            console.error(`Kalibrierung ${s.name} fehlgeschlagen:`, err);
+            failed.push(s.name);
+            s.engine.setStatus(`Kalibrierung fehlgeschlagen: ${err?.message || 'unbekannter Fehler'}`);
           }
         }
-        committed = true;
-        allAutoBtn.textContent = '✓ Alle 3 Kameras automatisch kalibriert';
-      } catch (err) {
-        console.error('Drei-Kamera-Kalibrierung fehlgeschlagen:', err);
-        allAutoBtn.textContent = 'Fehler – alle Ergebnisse zurückgesetzt';
+        const missing = allSlots.filter(s => !ready.includes(s)).map(s => s.name);
+        failed.push(...missing);
+        allAutoBtn.textContent = failed.length
+          ? `Fertig – unsicher/nicht verfügbar: ${failed.join(', ')}`
+          : `✓ ${ready.length} Kameras unabhängig kalibriert`;
       } finally {
-        if (!committed && snapshot.some(x => x.slot.engine.H && x.saved !== localStorage.getItem(x.slot.engine.lsKey))) {
-          for (const x of snapshot) {
-            const e = x.slot.engine;
-            e.stopDetection(); e.k1 = x.k1;
-            if (x.H) e.applyHomography(x.H); else { e.H = e.Hinv = null; }
-            if (x.saved == null) localStorage.removeItem(e.lsKey); else localStorage.setItem(e.lsKey, x.saved);
-            e.showGrid(!!x.H);
-            if (x.wasRunning && x.H) e.beginDetection();
-          }
-        }
         allAutoBtn.disabled = false;
-        if (committed) setTimeout(() => { allAutoBtn.textContent = oldText; }, 5000);
-        else if (!allAutoBtn.textContent.includes('zurückgesetzt') && !allAutoBtn.textContent.includes('unsicher')) allAutoBtn.textContent = oldText;
+        setTimeout(() => { allAutoBtn.textContent = oldText; }, 7000);
       }
     };
     const sharedStats = engines[0].dartStats; engines.forEach(e => { e.dartStats = sharedStats; });   // alle Kameras sehen dieselben Darts → eine gemeinsame Dartlänge
