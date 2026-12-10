@@ -4388,6 +4388,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       allAutoBtn.disabled = true;
       const oldText = allAutoBtn.textContent;
+      // Transaktion: bei Teilerfolg einer Kamera werden Matrizen und gespeicherte Daten
+      // aller drei Slots auf den Zustand vor dem Start zurückgesetzt.
+      const snapshot = targets.map(s => ({
+        slot: s, H: s.engine.H ? s.engine.H.map(r => r.slice()) : null,
+        k1: s.engine.k1 || 0, saved: localStorage.getItem(s.engine.lsKey),
+        wasRunning: !!s.engine.running
+      }));
+      let committed = false;
       try {
         for (let i = 0; i < targets.length; i++) {
           const s = targets[i];
@@ -4395,14 +4403,38 @@ document.addEventListener('DOMContentLoaded', async () => {
           lastActiveSlot = s;
           const ok = await s.engine.autoCalibrate();
           if (!ok) {
-            allAutoBtn.textContent = `${s.name}: bitte Bild prüfen und erneut starten`;
+            allAutoBtn.textContent = `${s.name}: unsicher – alle Ergebnisse zurückgesetzt`;
+            for (const x of snapshot) {
+              const e = x.slot.engine;
+              e.stopDetection(); e.k1 = x.k1;
+              if (x.H) e.applyHomography(x.H); else { e.H = e.Hinv = null; }
+              if (x.saved == null) localStorage.removeItem(e.lsKey); else localStorage.setItem(e.lsKey, x.saved);
+              e.showGrid(!!x.H);
+              e.setStatus(x.H ? 'Vorherige Kalibrierung wiederhergestellt – Gruppenlauf nicht freigegeben.' : 'Gruppenkalibrierung nicht freigegeben.');
+              if (x.wasRunning && x.H) e.beginDetection();
+            }
             return;
           }
         }
+        committed = true;
         allAutoBtn.textContent = '✓ Alle 3 Kameras automatisch kalibriert';
+      } catch (err) {
+        console.error('Drei-Kamera-Kalibrierung fehlgeschlagen:', err);
+        allAutoBtn.textContent = 'Fehler – alle Ergebnisse zurückgesetzt';
       } finally {
+        if (!committed && snapshot.some(x => x.slot.engine.H && x.saved !== localStorage.getItem(x.slot.engine.lsKey))) {
+          for (const x of snapshot) {
+            const e = x.slot.engine;
+            e.stopDetection(); e.k1 = x.k1;
+            if (x.H) e.applyHomography(x.H); else { e.H = e.Hinv = null; }
+            if (x.saved == null) localStorage.removeItem(e.lsKey); else localStorage.setItem(e.lsKey, x.saved);
+            e.showGrid(!!x.H);
+            if (x.wasRunning && x.H) e.beginDetection();
+          }
+        }
         allAutoBtn.disabled = false;
-        if (!allAutoBtn.textContent.startsWith('✓') && !allAutoBtn.textContent.includes('bitte Bild prüfen')) allAutoBtn.textContent = oldText;
+        if (committed) setTimeout(() => { allAutoBtn.textContent = oldText; }, 5000);
+        else if (!allAutoBtn.textContent.includes('zurückgesetzt') && !allAutoBtn.textContent.includes('unsicher')) allAutoBtn.textContent = oldText;
       }
     };
     const sharedStats = engines[0].dartStats; engines.forEach(e => { e.dartStats = sharedStats; });   // alle Kameras sehen dieselben Darts → eine gemeinsame Dartlänge
