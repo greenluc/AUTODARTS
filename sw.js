@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dartly-v2';
+const CACHE_NAME = 'dartly-v3';
 const ASSETS = [
   'index.html',
   'camera_tablet.html',
