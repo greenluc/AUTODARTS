@@ -366,7 +366,7 @@
             justify-content: center;
         }
 
-        video#webcam, video#webcam-right, video#webcam-third, img#screenshot-preview {
+        video#webcam, video#webcam-right, video#webcam-third, img#screenshot-preview, img.screenshot-preview {
             display: block;
             width: 100%;
             height: 100%;
@@ -478,7 +478,7 @@
 
         .cal-action-row {
             display: grid;
-            grid-template-columns: 1.25fr 1fr;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 5px;
         }
         .btn-cal-auto {
@@ -516,6 +516,11 @@
             gap: 4px;
             transition: all 0.18s ease;
         }
+        .camera-screenshot-row { display:flex; align-items:center; gap:6px; min-width:0; }
+        .btn-camera-screenshot { flex:0 0 auto; padding:5px 8px; font-size:.69rem; border-color:rgba(77,171,247,.36); background:rgba(77,171,247,.09); }
+        .camera-screenshot-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-gray); font-size:.65rem; }
+        .btn-reset-camera { border-color:rgba(255,95,110,.3); color:#ffd9dc; }
+        .btn-reset-camera:hover { background:rgba(255,71,87,.16); border-color:rgba(255,95,110,.55); }
         .btn-cal-orient {
             width:100%; margin-top:4px; background:rgba(77,171,247,.10);
             border:1px solid rgba(77,171,247,.38); color:#dceeff;
@@ -944,9 +949,14 @@
                             <button class="btn-icon-mini" id="camera-refresh-left" type="button" title="Kameras aktualisieren">↻</button>
                           </div>
                           <div class="cal-action-row">
-                            <button class="btn-cal-auto" id="btn-auto-left" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-left" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button><button class="btn-cal-orient" id="btn-orient-left" type="button" title="Zahlensektoren 20 und 3 in dieser Kamera markieren">20 / 3 ausrichten</button>
+                            <button class="btn-cal-auto" id="btn-auto-left" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-left" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button><button class="btn-cal-orient" id="btn-orient-left" type="button" title="Zahlensektoren 20 und 3 in dieser Kamera markieren">20 / 3 ausrichten</button><button class="btn-cal-manual btn-reset-camera" id="btn-reset-cal-left" type="button" title="Nur die Kalibrierung dieser Kamera löschen">Kalibrierung zurücksetzen</button>
                           </div>
                           <div class="cal-inline-panel" id="cal-panel-left"></div>
+                          <div class="camera-screenshot-row">
+                            <input type="file" id="screenshot-upload-left" accept="image/*" hidden>
+                            <button class="btn-action btn-camera-screenshot" id="btn-screenshot-left" type="button" title="Screenshot für diese Kamera laden">Screenshot für diese Kamera laden</button>
+                            <span class="camera-screenshot-name" id="screenshot-name-left">Kein Screenshot zugeordnet</span>
+                          </div>
                           <div id="cal-status-left" hidden></div>
                         </div>
                       </div>
@@ -974,9 +984,14 @@
                             <button class="btn-icon-mini" id="camera-refresh-right" type="button" title="Kameras aktualisieren">↻</button>
                           </div>
                           <div class="cal-action-row">
-                            <button class="btn-cal-auto" id="btn-auto-right" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-right" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button><button class="btn-cal-orient" id="btn-orient-right" type="button" title="Zahlensektoren 20 und 3 in dieser Kamera markieren">20 / 3 ausrichten</button>
+                            <button class="btn-cal-auto" id="btn-auto-right" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-right" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button><button class="btn-cal-orient" id="btn-orient-right" type="button" title="Zahlensektoren 20 und 3 in dieser Kamera markieren">20 / 3 ausrichten</button><button class="btn-cal-manual btn-reset-camera" id="btn-reset-cal-right" type="button" title="Nur die Kalibrierung dieser Kamera löschen">Kalibrierung zurücksetzen</button>
                           </div>
                           <div class="cal-inline-panel" id="cal-panel-right"></div>
+                          <div class="camera-screenshot-row">
+                            <input type="file" id="screenshot-upload-right" accept="image/*" hidden>
+                            <button class="btn-action btn-camera-screenshot" id="btn-screenshot-right" type="button" title="Screenshot für diese Kamera laden">Screenshot für diese Kamera laden</button>
+                            <span class="camera-screenshot-name" id="screenshot-name-right">Kein Screenshot zugeordnet</span>
+                          </div>
                           <div id="cal-status-right" hidden></div>
                         </div>
                       </div>
@@ -1004,9 +1019,14 @@
                             <button class="btn-icon-mini" id="camera-refresh-third" type="button" title="Kameras aktualisieren">↻</button>
                           </div>
                           <div class="cal-action-row">
-                            <button class="btn-cal-auto" id="btn-auto-third" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-third" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button><button class="btn-cal-orient" id="btn-orient-third" type="button" title="Zahlensektoren 20 und 3 in dieser Kamera markieren">20 / 3 ausrichten</button>
+                            <button class="btn-cal-auto" id="btn-auto-third" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-third" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button><button class="btn-cal-orient" id="btn-orient-third" type="button" title="Zahlensektoren 20 und 3 in dieser Kamera markieren">20 / 3 ausrichten</button><button class="btn-cal-manual btn-reset-camera" id="btn-reset-cal-third" type="button" title="Nur die Kalibrierung dieser Kamera löschen">Kalibrierung zurücksetzen</button>
                           </div>
                           <div class="cal-inline-panel" id="cal-panel-third"></div>
+                          <div class="camera-screenshot-row">
+                            <input type="file" id="screenshot-upload-third" accept="image/*" hidden>
+                            <button class="btn-action btn-camera-screenshot" id="btn-screenshot-third" type="button" title="Screenshot für diese Kamera laden">Screenshot für diese Kamera laden</button>
+                            <span class="camera-screenshot-name" id="screenshot-name-third">Kein Screenshot zugeordnet</span>
+                          </div>
                           <div id="cal-status-third" hidden></div>
                         </div>
                       </div>
@@ -2515,9 +2535,29 @@ function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(0,255,136,.92)', distF
     }
     ctx.stroke();
   }
+  // Das erkannte 20er-Feld sichtbar schraffieren (Sektor 20 liegt nach der
+  // automatischen Zahlenring-Ausrichtung in Modellposition 0 = oben).
+  // Die Kontur wird perspektivisch projiziert, nicht als Bildschirm-Dreieck gezeichnet.
+  const hatchPath = () => {
+    ctx.beginPath();
+    for (let i = 0; i <= 18; i++) {
+      const a = (-99 + i) * Math.PI / 180;
+      const p = P(BOARD.cx + radii.doubleOuter * Math.cos(a), BOARD.cy + radii.doubleOuter * Math.sin(a));
+      if (i === 0) { const c = P(BOARD.cx, BOARD.cy); ctx.moveTo(c.x, c.y); ctx.lineTo(p.x, p.y); }
+      else ctx.lineTo(p.x, p.y);
+    }
+    const c = P(BOARD.cx, BOARD.cy); ctx.lineTo(c.x, c.y); ctx.closePath();
+  };
+  ctx.save(); hatchPath(); ctx.fillStyle = 'rgba(0,255,136,.16)'; ctx.fill(); ctx.clip();
+  const bb = ctx.canvas, span = bb.width + bb.height;
+  ctx.strokeStyle = 'rgba(0,255,136,.72)'; ctx.lineWidth = Math.max(1.2, bb.width / 700);
+  for (let d = -bb.height; d < bb.width; d += Math.max(10, bb.width / 45)) {
+    ctx.beginPath(); ctx.moveTo(d, 0); ctx.lineTo(d + bb.height, bb.height); ctx.stroke();
+  }
+  ctx.restore();
   // Spinne: exakt die 20 bekannten radialen Drahtlinien, transformiert mit
   // der pro Kamera separat geschätzten Homographie.
-  ctx.lineWidth = 1.6;
+  ctx.lineWidth = Math.max(1.5, ctx.canvas.width / 900);
   for (let k = 0; k < 20; k++) {
     const t = (9 + 18 * k - 90) * Math.PI / 180;
     const a = P(BOARD.cx + radii.singleBull * Math.cos(t), BOARD.cy + radii.singleBull * Math.sin(t));
@@ -2525,8 +2565,10 @@ function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(0,255,136,.92)', distF
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
 
-  ctx.font = '10px Inter, sans-serif';
+  ctx.font = `700 ${Math.max(16, Math.round(ctx.canvas.width * 0.026))}px Inter, sans-serif`;
   ctx.fillStyle = color;
+  ctx.strokeStyle = 'rgba(0,0,0,.92)';
+  ctx.lineWidth = Math.max(3, ctx.canvas.width * 0.005);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   
@@ -2536,6 +2578,7 @@ function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(0,255,136,.92)', distF
     const t = (angleDeg - 90) * Math.PI / 180;
     const labelRadius = 185 * (BOARD.rOuter / BOARD_MM.doubleOuter);
     const p = P(BOARD.cx + labelRadius * Math.cos(t), BOARD.cy + labelRadius * Math.sin(t));
+    ctx.strokeText(sectorNum, p.x, p.y);
     ctx.fillText(sectorNum, p.x, p.y);
   }
 
@@ -3582,9 +3625,9 @@ class AutoDartsEngine {
 
   loadScreenshot(img) {
     this.stopDetection(); this.resetTurnState();
-    this.isScreenshotMode = true; this.activeMedia = img; this.lsKey = LS_KEY + '_shot';
+    this.isScreenshotMode = true; this.activeMedia = img; this.lsKey = `${this.cameraLsKey || this.lsKey || LS_KEY}_shot`;
     if (this.shotImg) this.shotImg.remove();
-    this.shotImg = img; img.id = 'screenshot-preview';
+    this.shotImg = img; img.id = `screenshot-preview-${this.video?.id || this._overlayIndex || 'camera'}`; img.classList.add('screenshot-preview');
     this.video.style.display = 'none'; this.cfg.container.prepend(img);
     this.camSize = { w: img.naturalWidth, h: img.naturalHeight };
     this.H = this.Hinv = null; this.motion.roi = null; this.showGrid(false);
@@ -3597,7 +3640,7 @@ class AutoDartsEngine {
 
   exitScreenshot(silent = false) {
     if (!this.isScreenshotMode) return;
-    this.isScreenshotMode = false; this.activeMedia = null; this.lsKey = LS_KEY;
+    this.isScreenshotMode = false; this.activeMedia = null; this.lsKey = this.cameraLsKey || LS_KEY;
     if (this.shotImg) this.shotImg.remove(); this.shotImg = null; this.shotPoint = null;
     this.video.style.display = ''; this.clearMarks(); this.showGrid(false);
     if (this._shotClick) { this.cfg.container.removeEventListener('pointerdown', this._shotClick); this._shotClick = null; }
@@ -3748,7 +3791,20 @@ class AutoDartsEngine {
     const p = await this.analyzeAuto();
     if (p.ok) return this.commitAuto(p);
     const why = p.quality.reasons[0] || 'unbekannt';
-    this.setStatus(`${p.quality.status === 'uncertain' ? 'Erkennung unsicher' : 'Kalibrierung fehlgeschlagen'} – nichts gespeichert. ${why}`);
+    // Wenn Farbringe und Scheibengeometrie plausibel erkannt wurden, trotzdem
+    // die Spinne als NICHT-wertende Vorschau zeigen. So kann man sie prüfen,
+    // ohne eine unsichere Trefferkalibrierung zu speichern oder Würfe zu zählen.
+    if (p.r && p.r.orientation?.ok && p.r.fp >= 0.24 && p.r.quality?.tiltDeg < 87) {
+      this.orientationDeltaRad = 0;
+      this.applyHomography(p.r.autoMatrix);
+      this._provisionalCalibration = true;
+      this.k1 = 0;
+      this.showGrid(true);
+      this.setStatus(`Vorschau: Spinne & 20er-Segment erkannt (${Math.round(p.r.orientation.hits * 100)} % Zahlenübereinstimmung). Noch nicht wertend – ${why}`);
+      this.emit('calibration-preview', { matrix: p.r.autoMatrix, quality: p.quality, orientation: p.r.orientation });
+      return false;
+    }
+    this.setStatus(`${p.quality.status === 'uncertain' ? 'Erkennung unsicher' : 'Kalibrierung fehlgeschlagen'} – ${why}`);
     if (previousValid) { this.showGrid(true); if (!this.isScreenshotMode) this.beginDetection(); }
     return false;
   }
@@ -4676,9 +4732,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     const slots = [
-      { id: 'left', name: 'Kamera 1', container: $('camera-wrapper-left'), video: $('webcam'), statusHost: $('cal-status-left'), panelHost: $('cal-panel-left'), codeEl: $('pairing-code-left'), qrEl: $('qrcode-left'), pairStatus: $('pair-status-left'), camStatus: $('camera-status-left'), sourceSelect: $('camera-source-left'), refreshBtn: $('camera-refresh-left'), newCodeBtn: $('btn-new-code-left'), refText: $('ref-text-left'), refMeta: $('ref-meta-left'), refResetBtn: $('btn-ref-reset-left'), autoBtn: $('btn-auto-left'), fineBtn: $('btn-fine-left'), orientBtn: $('btn-orient-left'), storageKey: 'dartly_pairing_code_left', calKey: LS_KEY + '_left', enabled: true },
-      { id: 'right', name: 'Kamera 2', container: $('camera-wrapper-right'), video: $('webcam-right'), statusHost: $('cal-status-right'), panelHost: $('cal-panel-right'), codeEl: $('pairing-code-right'), qrEl: $('qrcode-right'), pairStatus: $('pair-status-right'), camStatus: $('camera-status-right'), sourceSelect: $('camera-source-right'), refreshBtn: $('camera-refresh-right'), newCodeBtn: $('btn-new-code-right'), refText: $('ref-text-right'), refMeta: $('ref-meta-right'), refResetBtn: $('btn-ref-reset-right'), autoBtn: $('btn-auto-right'), fineBtn: $('btn-fine-right'), orientBtn: $('btn-orient-right'), storageKey: 'dartly_pairing_code_right', calKey: LS_KEY + '_right', enabled: false },
-      { id: 'third', name: 'Kamera 3', container: $('camera-wrapper-third'), video: $('webcam-third'), statusHost: $('cal-status-third'), panelHost: $('cal-panel-third'), codeEl: $('pairing-code-third'), qrEl: $('qrcode-third'), pairStatus: $('pair-status-third'), camStatus: $('camera-status-third'), sourceSelect: $('camera-source-third'), refreshBtn: $('camera-refresh-third'), newCodeBtn: $('btn-new-code-third'), refText: $('ref-text-third'), refMeta: $('ref-meta-third'), refResetBtn: $('btn-ref-reset-third'), autoBtn: $('btn-auto-third'), fineBtn: $('btn-fine-third'), orientBtn: $('btn-orient-third'), storageKey: 'dartly_pairing_code_third', calKey: LS_KEY + '_third', enabled: false },
+      { id: 'left', name: 'Kamera 1', container: $('camera-wrapper-left'), video: $('webcam'), statusHost: $('cal-status-left'), panelHost: $('cal-panel-left'), codeEl: $('pairing-code-left'), qrEl: $('qrcode-left'), pairStatus: $('pair-status-left'), camStatus: $('camera-status-left'), sourceSelect: $('camera-source-left'), refreshBtn: $('camera-refresh-left'), newCodeBtn: $('btn-new-code-left'), refText: $('ref-text-left'), refMeta: $('ref-meta-left'), refResetBtn: $('btn-ref-reset-left'), autoBtn: $('btn-auto-left'), fineBtn: $('btn-fine-left'), orientBtn: $('btn-orient-left'), resetCalBtn: $('btn-reset-cal-left'), screenshotBtn: $('btn-screenshot-left'), screenshotInput: $('screenshot-upload-left'), screenshotName: $('screenshot-name-left'), storageKey: 'dartly_pairing_code_left', calKey: LS_KEY + '_left', enabled: true },
+      { id: 'right', name: 'Kamera 2', container: $('camera-wrapper-right'), video: $('webcam-right'), statusHost: $('cal-status-right'), panelHost: $('cal-panel-right'), codeEl: $('pairing-code-right'), qrEl: $('qrcode-right'), pairStatus: $('pair-status-right'), camStatus: $('camera-status-right'), sourceSelect: $('camera-source-right'), refreshBtn: $('camera-refresh-right'), newCodeBtn: $('btn-new-code-right'), refText: $('ref-text-right'), refMeta: $('ref-meta-right'), refResetBtn: $('btn-ref-reset-right'), autoBtn: $('btn-auto-right'), fineBtn: $('btn-fine-right'), orientBtn: $('btn-orient-right'), resetCalBtn: $('btn-reset-cal-right'), screenshotBtn: $('btn-screenshot-right'), screenshotInput: $('screenshot-upload-right'), screenshotName: $('screenshot-name-right'), storageKey: 'dartly_pairing_code_right', calKey: LS_KEY + '_right', enabled: false },
+      { id: 'third', name: 'Kamera 3', container: $('camera-wrapper-third'), video: $('webcam-third'), statusHost: $('cal-status-third'), panelHost: $('cal-panel-third'), codeEl: $('pairing-code-third'), qrEl: $('qrcode-third'), pairStatus: $('pair-status-third'), camStatus: $('camera-status-third'), sourceSelect: $('camera-source-third'), refreshBtn: $('camera-refresh-third'), newCodeBtn: $('btn-new-code-third'), refText: $('ref-text-third'), refMeta: $('ref-meta-third'), refResetBtn: $('btn-ref-reset-third'), autoBtn: $('btn-auto-third'), fineBtn: $('btn-fine-third'), orientBtn: $('btn-orient-third'), resetCalBtn: $('btn-reset-cal-third'), screenshotBtn: $('btn-screenshot-third'), screenshotInput: $('screenshot-upload-third'), screenshotName: $('screenshot-name-third'), storageKey: 'dartly_pairing_code_third', calKey: LS_KEY + '_third', enabled: false },
     ];
     let lastActiveSlot = slots[0];
     const expandedCameraViews = new Set();
@@ -4944,6 +5000,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (fuse.on && res.board) fuse.recent.push({ cam: slot.name, res, t: Date.now(), row: list.firstElementChild });
         },
       });
+      engine.cameraLsKey = slot.calKey;
       engine.lsKey = slot.calKey;
       engine.on('reference-update', info => updateReferenceUI(slot, info));
       engine.on('quality', () => { window.dartlyRenderQuality && window.dartlyRenderQuality(); });
@@ -4986,6 +5043,34 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (slot.autoBtn) slot.autoBtn.onclick = () => { lastActiveSlot = slot; engine.autoCalibrate(); };
       if (slot.fineBtn) slot.fineBtn.onclick = () => { lastActiveSlot = slot; engine.fineAdjustCalibration(); };
       if (slot.orientBtn) slot.orientBtn.onclick = async () => { lastActiveSlot = slot; const view=slot.container?.closest('.camera-view'); if(view && !view.classList.contains('is-expanded')) $('camera-expand-' + slot.id)?.click(); await engine.pickBoardOrientation(); };
+      if (slot.resetCalBtn) slot.resetCalBtn.onclick = () => {
+        engine.clearCalibration(); engine.showGrid(false); engine.lastQuality = null;
+        lastActiveSlot = slot; updateCamStatus();
+        engine.setStatus(`${slot.name}: Kalibrierung gelöscht – Auto-Kalibrierung erneut starten.`);
+        window.dartlyRenderQuality && window.dartlyRenderQuality();
+      };
+      if (slot.screenshotBtn && slot.screenshotInput) {
+        slot.screenshotBtn.onclick = () => slot.screenshotInput.click();
+        slot.screenshotInput.addEventListener('change', e => {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = '';
+          if (!file) return;
+          if (!file.type.startsWith('image/')) { engine.setStatus(`${slot.name}: Bitte eine Bilddatei auswählen.`); return; }
+          const objectUrl = URL.createObjectURL(file), img = new Image();
+          img.onload = () => {
+            try {
+              engine.loadScreenshot(img);
+              if (slot.screenshotName) slot.screenshotName.textContent = `${file.name} · ${img.naturalWidth}×${img.naturalHeight}`;
+              lastActiveSlot = slot;
+              engine.setStatus(`${slot.name}: Screenshot „${file.name}“ geladen – Auto-Kalibrierung starten.`);
+              updateCamStatus();
+            } catch (err) { engine.setStatus(`${slot.name}: Screenshot konnte nicht geladen werden (${err.message}).`); }
+            finally { URL.revokeObjectURL(objectUrl); }
+          };
+          img.onerror = () => { URL.revokeObjectURL(objectUrl); engine.setStatus(`${slot.name}: Bilddatei konnte nicht geöffnet werden.`); };
+          img.src = objectUrl;
+        });
+      }
       return engine;
     });
     const engines = active;
