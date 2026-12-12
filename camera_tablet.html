@@ -386,6 +386,19 @@
         .three-cam-calibration-toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:0 0 12px; }
         .three-cam-calibration-toolbar span { color:var(--text-muted); font-size:.78rem; }
         .three-cam-calibration-toolbar .btn-cal-auto { min-width:260px; }
+
+        .btn-cal-orient.is-hidden { display:none; }
+        .cal-quality-panel { flex:1 1 100%; display:flex; flex-direction:column; gap:6px; font-size:.78rem; color:#dbe5f3; }
+        .cal-quality-panel .cqp-note { margin:0; padding:7px 10px; border-radius:8px; background:rgba(255,255,255,.06); border:1px solid var(--glass-border); }
+        .cqp-row { border:1px solid var(--glass-border); border-radius:8px; background:rgba(8,12,20,.7); padding:6px 10px; }
+        .cqp-row summary { cursor:pointer; display:flex; align-items:center; gap:8px; }
+        .cqp-row .dot { width:10px; height:10px; border-radius:50%; background:#6b7688; flex:0 0 auto; }
+        .cqp-row.ok .dot { background:#00ff88; } .cqp-row.uncertain .dot { background:#ffc233; } .cqp-row.failed .dot { background:#ff5d5d; }
+        .cqp-row.ok { border-color:rgba(0,255,136,.45); } .cqp-row.uncertain { border-color:rgba(255,194,51,.55); } .cqp-row.failed { border-color:rgba(255,93,93,.6); } .cqp-row.off { opacity:.55; }
+        .cqp-row .why { margin:6px 0 2px; color:#ffd0a0; }
+        .cqp-row ul { list-style:none; margin:6px 0 2px; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:4px 12px; }
+        .cqp-row li { border-left:3px solid #6b7688; padding-left:7px; } .cqp-row li.ok { border-color:#00ff88; } .cqp-row li.warn { border-color:#ffc233; } .cqp-row li.fail { border-color:#ff5d5d; }
+        .cqp-row li small { display:block; color:#9fb0c6; }
         .overlay-tuning { position:relative; z-index:2; color:#dbe5f3; font-size:.76rem; }
         .overlay-tuning summary { cursor:pointer; padding:7px 10px; border:1px solid rgba(0,255,136,.3); border-radius:8px; background:rgba(0,255,136,.07); font-weight:600; }
         .overlay-tuning[open] { flex:1 1 100%; display:grid; grid-template-columns:repeat(3,minmax(150px,1fr)) auto; gap:10px; align-items:center; padding:8px 10px; border:1px solid var(--glass-border); border-radius:9px; background:rgba(8,12,20,.96); }
@@ -503,6 +516,18 @@
             gap: 4px;
             transition: all 0.18s ease;
         }
+        .btn-cal-orient {
+            width:100%; margin-top:4px; background:rgba(77,171,247,.10);
+            border:1px solid rgba(77,171,247,.38); color:#dceeff;
+            border-radius:7px; padding:6px 8px; font-size:.72rem; font-weight:600; cursor:pointer;
+        }
+        .btn-cal-orient:hover { background:rgba(77,171,247,.18); border-color:#4dabf7; }
+        .orientation-pick-layer { position:absolute; inset:0; z-index:40; cursor:crosshair; touch-action:none; background:rgba(0,0,0,.12); }
+        .orientation-pick-help { position:absolute; left:10px; right:10px; top:10px; padding:10px 12px; border-radius:9px; background:rgba(5,10,20,.94); border:1px solid rgba(77,171,247,.6); color:#fff; font:600 13px/1.35 Inter,sans-serif; pointer-events:none; box-shadow:0 6px 24px rgba(0,0,0,.45); }
+        .orientation-pick-help small { display:block; margin-top:4px; color:#b6c8dc; font-weight:500; }
+        .orientation-pick-cancel { position:absolute; right:8px; top:8px; z-index:2; pointer-events:auto; border:1px solid rgba(255,255,255,.25); background:#263248; color:#fff; border-radius:6px; padding:5px 8px; cursor:pointer; }
+        .orientation-pick-marker { position:absolute; width:20px; height:20px; margin:-10px 0 0 -10px; border:3px solid #00ff88; border-radius:50%; box-shadow:0 0 0 2px #07111d,0 0 14px #00ff88; pointer-events:none; }
+        .orientation-pick-marker.second { border-color:#4dabf7; box-shadow:0 0 0 2px #07111d,0 0 14px #4dabf7; }
         .btn-cal-manual:hover {
             background: rgba(255, 255, 255, 0.14);
             border-color: rgba(255, 255, 255, 0.28);
@@ -890,7 +915,8 @@
                 <div class="live-camera-column">
                   <div class="three-cam-calibration-toolbar">
                     <button class="btn-cal-auto" id="btn-auto-all-cameras" type="button">✦ Alle 3 Kameras automatisch kalibrieren</button>
-                    <span>Jede Kamera erhält eine unabhängige Kalibrierung; der Sammelknopf startet drei getrennte Läufe.</span>
+                    <span>Jede Kamera wird einzeln erkannt (eigene Perspektive, eigene 20er-Richtung). Gespeichert wird nur, wenn alle drei die Qualitätsprüfung bestehen.</span>
+                    <div id="cal-quality-panel" class="cal-quality-panel" aria-live="polite"></div>
                     <details class="overlay-tuning" id="overlay-tuning">
                       <summary>Spinnen-Overlay feinjustieren</summary>
                       <label class="overlay-slider"><span>Transparenz</span><output id="overlay-opacity-value">92%</output><input id="overlay-opacity" type="range" min="10" max="100" step="1" value="92" aria-label="Transparenz der Spinnen-Grafik"></label>
@@ -918,7 +944,7 @@
                             <button class="btn-icon-mini" id="camera-refresh-left" type="button" title="Kameras aktualisieren">↻</button>
                           </div>
                           <div class="cal-action-row">
-                            <button class="btn-cal-auto" id="btn-auto-left" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-left" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button>
+                            <button class="btn-cal-auto" id="btn-auto-left" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-left" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button><button class="btn-cal-orient" id="btn-orient-left" type="button" title="Zahlensektoren 20 und 3 in dieser Kamera markieren">20 / 3 ausrichten</button>
                           </div>
                           <div class="cal-inline-panel" id="cal-panel-left"></div>
                           <div id="cal-status-left" hidden></div>
@@ -948,7 +974,7 @@
                             <button class="btn-icon-mini" id="camera-refresh-right" type="button" title="Kameras aktualisieren">↻</button>
                           </div>
                           <div class="cal-action-row">
-                            <button class="btn-cal-auto" id="btn-auto-right" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-right" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button>
+                            <button class="btn-cal-auto" id="btn-auto-right" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-right" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button><button class="btn-cal-orient" id="btn-orient-right" type="button" title="Zahlensektoren 20 und 3 in dieser Kamera markieren">20 / 3 ausrichten</button>
                           </div>
                           <div class="cal-inline-panel" id="cal-panel-right"></div>
                           <div id="cal-status-right" hidden></div>
@@ -978,7 +1004,7 @@
                             <button class="btn-icon-mini" id="camera-refresh-third" type="button" title="Kameras aktualisieren">↻</button>
                           </div>
                           <div class="cal-action-row">
-                            <button class="btn-cal-auto" id="btn-auto-third" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-third" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button>
+                            <button class="btn-cal-auto" id="btn-auto-third" type="button">✦ Auto-Kalibrierung</button><button class="btn-cal-manual" id="btn-fine-third" type="button" title="Automatisch erkannte Kalibrierung fein anpassen">Feinjustieren</button><button class="btn-cal-orient" id="btn-orient-third" type="button" title="Zahlensektoren 20 und 3 in dieser Kamera markieren">20 / 3 ausrichten</button>
                           </div>
                           <div class="cal-inline-panel" id="cal-panel-third"></div>
                           <div id="cal-status-third" hidden></div>
@@ -1026,7 +1052,7 @@
                         <button class="btn-action" id="btn-upload-vid" style="background: rgba(0,150,255,0.2); border-color: rgba(0,150,255,0.4);"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>Video analysieren</button>
                         <button class="btn-action" id="btn-upload-img" style="background: rgba(255,170,0,0.15); border-color: rgba(255,170,0,0.45);"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>Screenshot laden</button>
                         <button class="btn-action" id="btn-live" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>Live-Ansicht</button>
-                        <button class="btn-action btn-danger" id="btn-reset">Neu Kalibrieren</button>
+                        <button class="btn-action btn-danger" id="btn-reset">Kalibrierung zurücksetzen</button>
                     </div>
                 </div>
 
@@ -1220,7 +1246,7 @@ const CALIB_TARGETS = ANCHOR_DEFINITIONS.map(w => {
   if (w.isCenter) return { label: w.label, x: BOARD.cx, y: BOARD.cy };
   const t = (w.deg - 90) * Math.PI / 180;
   const r = w.ring === 'singleBull' ? DEFAULT_RADII.singleBull : (w.ring === 'triple' ? DEFAULT_RADII.tripleOuter : BOARD.rOuter);
-  return { label: w.label, x: BOARD.cx + r * Math.cos(t), y: BOARD.cy + r * Math.sin(t) };
+  return { label: w.label.replace(/\s*\((?:oben|unten|links|rechts)[^)]*\)/g, ''), x: BOARD.cx + r * Math.cos(t), y: BOARD.cy + r * Math.sin(t) };
 });
 
 function pxPerMmFromAnchors(points) {
@@ -1446,6 +1472,19 @@ const AUTO_MODEL = (() => {
   return m;
 })();
 
+function multiplyMat3(A, B) {
+  const out = Array.from({ length: 3 }, () => [0,0,0]);
+  for (let r=0;r<3;r++) for (let c=0;c<3;c++) for (let k=0;k<3;k++) out[r][c] += A[r][k] * B[k][c];
+  return out;
+}
+function rotateBoardHomography(H, radians) {
+  if (!H || !Number.isFinite(radians) || Math.abs(radians) < 1e-10) return H;
+  const c=Math.cos(radians), s=Math.sin(radians), x=BOARD.cx, y=BOARD.cy;
+  const R=[[c,-s,x-c*x+s*y],[s,c,y-s*x-c*y],[0,0,1]];
+  return multiplyMat3(R,H);
+}
+function wrapRadians(a) { return ((a + Math.PI) % (2*Math.PI) + 2*Math.PI) % (2*Math.PI) - Math.PI; }
+
 function homog4(src, dst) {
   const M = [];
   for (let i = 0; i < 4; i++) {
@@ -1472,6 +1511,71 @@ const AUTO_LEVELS = {
 };
 
 class AutoBoardDetector {
+  static findBullMulti(rgba, w, h) {
+    let best = null, any = null;
+    for (const k of [1, 0.7, 0.5, 0.35, 0.25]) { const r = AutoBoardDetector.findBullCenter(rgba, w, h, k); if (!r) continue; if (!any || r.score > any.score) any = r; if (r.reliable && (!best || r.score > best.score)) best = r; }
+    return best || any;
+  }
+
+  static findBullCenter(rgba, w, h, k = 1) {
+    // The projected centre of a strongly tilted board is NOT the centre of its outer ellipse.
+    // Use the red inner bull + compact green bull ring as an independent image-space centre anchor.
+    const n=w*h, red=new Uint8Array(n), green=new Uint8Array(n), seen=new Uint8Array(n);
+    for (let i=0,p=0;i<n;i++,p+=4) {
+      const r=rgba[p], g=rgba[p+1], b=rgba[p+2], hi=Math.max(r,g,b), lo=Math.min(r,g,b), d=hi-lo;
+      if (hi < 48 || d < 28) continue;
+      let hue=0;
+      if (d===0) hue=0;
+      else if (hi===r) hue=60*(((g-b)/d)%6);
+      else if (hi===g) hue=60*((b-r)/d+2);
+      else hue=60*((r-g)/d+4);
+      if (hue<0) hue+=360;
+      const sat=d/(hi||1);
+      if (sat < .34) continue;
+      if ((hue <= 25 || hue >= 336) && hi>55) red[i]=1;
+      if (hue>=70 && hue<=190 && hi>55 && sat>.30) green[i]=1;
+    }
+    const minD=Math.min(w,h)*k, minArea=Math.max(24, Math.round(w*h*k*k*.00030)), maxArea=Math.max(360, Math.round(w*h*k*k*.0065));
+    const rCore=Math.max(2.2,minD*.0105), rOuter=Math.max(rCore+2,minD*.028);
+    const queue=new Int32Array(n), candidates=[];
+    for (let seed=0;seed<n;seed++) {
+      if (!green[seed] || seen[seed]) continue;
+      let head=0,tail=0,sumX=0,sumY=0,minX=w,minY=h,maxX=0,maxY=0;
+      queue[tail++]=seed; seen[seed]=1;
+      while (head<tail) {
+        const q=queue[head++], x=q%w, y=(q/w)|0;
+        sumX+=x; sumY+=y; if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+        for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
+          if(!dx&&!dy)continue; const xx=x+dx, yy=y+dy;
+          if(xx<0||yy<0||xx>=w||yy>=h)continue; const j=yy*w+xx;
+          if(green[j]&&!seen[j]){seen[j]=1;queue[tail++]=j;}
+        }
+      }
+      const area=tail, bw=maxX-minX+1, bh=maxY-minY+1;
+      if(area<minArea||area>maxArea||Math.max(bw,bh)>minD*.19||Math.min(bw,bh)<2)continue;
+      const cx=sumX/area, cy=sumY/area;
+      // A central red disk is the discriminating cue: ordinary green triple/double pieces have no red centre.
+      const x0=Math.max(0,Math.floor(cx-rOuter)), x1=Math.min(w-1,Math.ceil(cx+rOuter));
+      const y0=Math.max(0,Math.floor(cy-rOuter)), y1=Math.min(h-1,Math.ceil(cy+rOuter));
+      let redN=0,redHit=0,annN=0,annHit=0;
+      for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++) {
+        const d=Math.hypot(x-cx,y-cy), j=y*w+x;
+        if(d<=rCore){redN++; if(red[j])redHit++;}
+        else if(d>=rCore*1.05&&d<=rOuter){annN++; if(green[j])annHit++;}
+      }
+      const redFrac=redN?redHit/redN:0, greenFrac=annN?annHit/annN:0;
+      const compact=Math.min(1, area/(Math.PI*rOuter*rOuter*.36));
+      const score=.80*redFrac+.20*greenFrac;
+      if(score>.34 && redFrac>.30) candidates.push({x:cx,y:cy,score,redFrac,greenFrac,area,bbox:{w:bw,h:bh},compact});
+    }
+    candidates.sort((a,b)=>b.score-a.score);
+    if(!candidates.length) return null;
+    const best=candidates[0], second=candidates[1];
+    const margin=second?best.score-second.score:best.score;
+    if(best.score<.52 || margin<.16) return { ...best, reliable:false, margin };
+    return { ...best, reliable:true, margin };
+  }
+
   static sectorPattern(sm, w, h, cx, cy, A, f) {
     const L = new Float64Array(360); let nan = 0, sum = 0;
     for (let n = 0; n < 360; n++) {
@@ -1528,7 +1632,7 @@ class AutoBoardDetector {
     return worst;
   }
 
-  static refine(P0, dt, w, h) {
+  static refine(P0, dt, w, h, bull = null) {
     const n = AUTO_MODEL.length / 2;
     const cost = (P, tr) => {
       const H = homog4(AUTO_TARGETS4, [{ x: P[0], y: P[1] }, { x: P[2], y: P[3] }, { x: P[4], y: P[5] }, { x: P[6], y: P[7] }]);
@@ -1539,6 +1643,12 @@ class AutoBoardDetector {
         if (Math.abs(q) < 1e-9) return 1e9;
         const x = (H[0][0] * X + H[0][1] * Y + H[0][2]) / q, y = (H[1][0] * X + H[1][1] * Y + H[1][2]) / q;
         if (x >= 0 && x < w - 1 && y >= 0 && y < h - 1) { inb++; const d = dt[Math.round(y) * w + Math.round(x)]; sum += d < tr ? d : tr; } else sum += tr;
+      }
+      if (bull) {
+        const centre = Homography.apply(H, BOARD.cx, BOARD.cy);
+        const centreError = Math.hypot(centre.x - bull.x, centre.y - bull.y);
+        // Weight the red/green bull centre like several dozen wire samples.
+        sum += Math.min(centreError, 30) * 42;
       }
       return inb / n < 0.85 ? 1e9 : sum / n;
     };
@@ -1556,34 +1666,42 @@ class AutoBoardDetector {
     return { P, cost: cost(P, 3) };
   }
 
-  static analyze({ w, h, sm, lad, dt, cands }) {
+  static analyze({ w, h, sm, lad, dt, cands, bull }) {
     const minD = Math.min(w, h), hyps = [];
     for (const e of cands) {
       const ca = Math.cos(e.ang), sa = Math.sin(e.ang);
       const A = [[ca * ca * e.a + sa * sa * e.b, ca * sa * (e.a - e.b)], [ca * sa * (e.a - e.b), sa * sa * e.a + ca * ca * e.b]];
+      // The ellipse centre is only a conic-fit parameter. Under strong perspective it can drift
+      // substantially away from the projected bull centre, so prefer the colour-verified bull.
+      const cx = bull && bull.reliable ? bull.x : e.cx;
+      const cy = bull && bull.reliable ? bull.y : e.cy;
+      const centerShift = Math.hypot((e.cx-cx)/Math.max(1,e.a),(e.cy-cy)/Math.max(1,e.b));
+      if (bull && bull.reliable && centerShift > 0.72) continue;
+      const centerPrior = bull && bull.reliable ? Math.exp(-0.5 * Math.pow(centerShift / 0.42, 2)) : 0.78;
       for (const R of AUTO_RINGS_MM) {
         const a170 = e.a * 170 / R;
-        if (!(a170 > 0.09 * minD && a170 < 0.95 * minD)) continue;
-        const pr = AutoBoardDetector.sectorPattern(sm, w, h, e.cx, e.cy, A, 134.5 / R);
+        if (!(a170 > 0.075 * minD && a170 < 0.98 * minD)) continue;
+        const pr = AutoBoardDetector.sectorPattern(sm, w, h, cx, cy, A, 134.5 / R);
         if (!pr) continue;
         const pat = pr.cons * Math.min(1, Math.max(0, pr.contrast) / 0.24);
-        hyps.push({ e, A, R, rho: pr.rho, pat, lad: AutoBoardDetector.ladder(lad, w, h, e.cx, e.cy, A, R) });
+        const ladder = AutoBoardDetector.ladder(lad, w, h, cx, cy, A, R);
+        hyps.push({ e, A, R, cx, cy, rho: pr.rho, pat, lad: ladder, centerPrior, centerShift, bull: (bull && bull.reliable) ? bull : null });
       }
     }
-    const key = x => x.pat * x.lad - 0.03 * Math.abs(Math.log(170 / x.R));
+    const key = x => x.pat * x.lad * (x.bull ? (0.45 + 0.55 * x.centerPrior) : 1) - 0.03 * Math.abs(Math.log(170 / x.R));
     hyps.sort((p, q) => key(q) - key(p));
     let best = null;
-    for (const hp of hyps.slice(0, 24)) {
+    for (const hp of hyps.slice(0, 16)) {
       const f = 170 / hp.R, P0 = [];
       for (const dg of AUTO_WIRE4) {
         const phi = (dg - 90 + hp.rho) * Math.PI / 180, c = Math.cos(phi), s = Math.sin(phi);
-        P0.push(hp.e.cx + f * (hp.A[0][0] * c + hp.A[0][1] * s), hp.e.cy + f * (hp.A[1][0] * c + hp.A[1][1] * s));
+        P0.push(hp.cx + f * (hp.A[0][0] * c + hp.A[0][1] * s), hp.cy + f * (hp.A[1][0] * c + hp.A[1][1] * s));
       }
-      const rf = AutoBoardDetector.refine(P0, dt, w, h);
+      const rf = AutoBoardDetector.refine(P0, dt, w, h, hp.bull);
       const Hbi = homog4(AUTO_TARGETS4, [0, 1, 2, 3].map(i => ({ x: rf.P[2 * i], y: rf.P[2 * i + 1] })));
       if (!Hbi) continue;
       const fp = AutoBoardDetector.finalPattern(Hbi, sm, w, h);
-      if (!best || fp > best.fp + 1e-9 || (Math.abs(fp - best.fp) <= 1e-9 && rf.cost < best.cost)) best = { Hbi, fp, cost: rf.cost, lad: hp.lad, R: hp.R, rho: hp.rho };
+      if (!best || fp > best.fp + 1e-9 || (Math.abs(fp - best.fp) <= 1e-9 && rf.cost < best.cost)) best = { Hbi, fp, cost: rf.cost, lad: hp.lad, R: hp.R, rho: hp.rho, cx: hp.cx, cy: hp.cy, bull: hp.bull };
     }
     return best;
   }
@@ -1633,12 +1751,12 @@ class AutoBoardDetector {
       lens.sort((p, q) => q[1] - p[1]);
       const cands = [];
       const minRows = (lowResBoost ? 0.35 : 0.48) * minD;
-      for (const [i, rows] of lens.slice(0, 90)) {
+      for (const [i, rows] of lens.slice(0, 55)) {
         if (rows < minRows) break;
         const c = contours.get(i);
         try {
           const rr = cv.fitEllipse(c), a = rr.size.width / 2, b = rr.size.height / 2;
-          if (Math.min(a, b) > 0.07 * minD && Math.max(a, b) < 1.05 * minD && Math.min(a, b) / Math.max(a, b) > 0.12) {
+          if (Math.min(a, b) > 0.07 * minD && Math.max(a, b) < 1.05 * minD && Math.min(a, b) / Math.max(a, b) > 0.20) {
             const ang = rr.angle * Math.PI / 180, ca = Math.cos(ang), sa = Math.sin(ang), d = c.data32S, bins = new Array(36).fill(0);
             let err = 0;
             const tol = lowResBoost ? 0.10 : 0.085;
@@ -1653,7 +1771,11 @@ class AutoBoardDetector {
           }
         } finally { c.delete(); }
       }
-      const res = AutoBoardDetector.analyze({ w, h, sm: gray.data, lad: lad.data, dt: dtm.data32F, cands });
+      const bull = AutoBoardDetector.findBullMulti(rgba.data, w, h);
+      // 1) perspektivisch exakte Hypothese aus Bull + Farbringen, 2) klassische Ellipsen-Hypothese als Rückfall
+      let res = null;
+      try { res = AutoBoardDetector.analyzeRings({ w, h, sm: gray.data, dt: dtm.data32F, rgba: rgba.data, bull }); } catch (e) { console.warn('Ring-Hypothese:', e); }
+      if (!res || res.fp < 0.7) { const old = AutoBoardDetector.analyze({ w, h, sm: gray.data, lad: lad.data, dt: dtm.data32F, cands, bull }); if (old && (!res || old.fp > res.fp + 0.05)) res = old; }
       return res && { ...res, w, h, srcW, srcH, width };
     } finally { mats.forEach(m => { try { m.delete(); } catch (_) {} }); }
   }
@@ -1753,6 +1875,24 @@ class AutoBoardDetector {
       for (let k = 0; k < idx.length; k++) J[k][8] = m.sg[idx[k]];
       const A = Array.from({ length: 9 }, () => new Array(9).fill(0)), b = new Array(9).fill(0);
       for (let k = 0; k < idx.length; k++) for (let a = 0; a < 9; a++) { b[a] += wt[k] * J[k][a] * r[k]; for (let c = 0; c < 9; c++) A[a][c] += wt[k] * J[k][a] * J[k][c]; }
+      if (opts.bull) {
+        const Hc = homog4(AUTO_TARGETS4, [0,1,2,3].map(i=>({x:P[2*i],y:P[2*i+1]})));
+        const pc = Hc && Homography.apply(Hc, BOARD.cx, BOARD.cy);
+        if (pc) {
+          const rx = opts.bull.x - pc.x, ry = opts.bull.y - pc.y, wBull = 18, dltBull = 0.05;
+          const jx = new Float64Array(9), jy = new Float64Array(9);
+          for (let j=0;j<8;j++) {
+            const Q=P.slice(); Q[j]+=dltBull;
+            const Hq=homog4(AUTO_TARGETS4,[0,1,2,3].map(i=>({x:Q[2*i],y:Q[2*i+1]})));
+            if(!Hq)continue; const pq=Homography.apply(Hq,BOARD.cx,BOARD.cy);
+            jx[j]=(pq.x-pc.x)/dltBull; jy[j]=(pq.y-pc.y)/dltBull;
+          }
+          for(let a=0;a<8;a++) {
+            b[a]+=wBull*(jx[a]*rx+jy[a]*ry);
+            for(let c=0;c<8;c++) A[a][c]+=wBull*(jx[a]*jx[c]+jy[a]*jy[c]);
+          }
+        }
+      }
       for (let a = 0; a < 9; a++) A[a][a] += 1e-3;
       const dP = AutoBoardDetector.solveLin(A, b); if (!dP) break;
       P = P.map((v, i) => v + dP[i]);
@@ -1790,7 +1930,7 @@ class AutoBoardDetector {
     // Deshalb Suchradius und zulässige Verschiebung lokal aus der Homographie ableiten.
     // Hohe Untergrenze verhindert, dass eine gute Geometrie mit nur wenigen
     // zufälligen Kanten als präzise Drahtkalibrierung durchgeht.
-    const minNeeded = gw < 900 ? 20 : 28;
+    const minNeeded = gw < 900 ? 14 : 16;
     const cr = AutoBoardDetector.crossings(), src = [], dst = [];
     for (const c of cr) {
       const p = Homography.apply(Hb, c.bx, c.by);
@@ -1834,31 +1974,25 @@ class AutoBoardDetector {
     const c = AutoBoardDetector.downscale(media, srcW, srcH, gw, gh), d = c.getContext('2d').getImageData(0, 0, gw, gh).data, g = new Float32Array(gw * gh);
     for (let i = 0; i < g.length; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
     const sigma = gw <= 720 ? 0.65 : Math.max(0.85, gw / 1280);
-    return { gray: AutoBoardDetector.blur(g, gw, gh, sigma), gw, gh };
+    return { gray: AutoBoardDetector.blur(g, gw, gh, sigma), gw, gh, rgba: d };
   }
 
   static async detect(media, cfg, progress = () => {}) {
     const srcW = media.videoWidth || media.naturalWidth, srcH = media.videoHeight || media.naturalHeight;
     if (!srcW || !srcH) throw new Error('kein Bild vorhanden');
     const isLowRes = Math.max(srcW, srcH) < 1920;
-    const level = AUTO_LEVELS[4], pause = () => new Promise(r => setTimeout(r, 0));
+    const level = { ...AUTO_LEVELS[3], widths: [400, 480, 560, 720, 960, 1280], minFp: 0.34, sub: { maxW: 1920, iters: 8, ring: 160 } }, pause = () => new Promise(r => setTimeout(r, 0));
     progress('OpenCV wird geladen (einmalig) …');
     const { cv } = await loadOpenCV(cfg.opencvUrl);
     const t0 = performance.now(); let best = null;
 
-    const candidateWidths = [...new Set([
-      ...level.widths.filter(w => w <= srcW),
-      Math.min(srcW, 480),
-      srcW
-    ])].filter(w => w >= 240).sort((a, b) => a - b);
-
+    const candidateWidths = [...new Set([...level.widths.filter(w => w <= srcW), Math.min(srcW, 480), srcW])].filter(w => w >= 240).sort((a, b) => a - b);
     for (const width of candidateWidths) {
       progress(`Suche Board (${width} px) …`); await pause();
       const r = AutoBoardDetector.pass(cv, media, srcW, srcH, width, isLowRes);
       if (r && (!best || r.fp > best.fp)) best = r;
       if (best && best.fp >= Math.max(0.76, level.minFp)) break;
     }
-
     if ((!best || best.fp < 0.25) && !isLowRes) {
       for (const width of [400, 640]) {
         progress(`Kontrast-Suche (${width} px) …`); await pause();
@@ -1867,48 +2001,380 @@ class AutoBoardDetector {
         if (best && best.fp >= 0.45) break;
       }
     }
-
     if (!best || best.fp < 0.24) return null;
     const uncertain = best.fp < level.minFp;
     const toSrc = (H, gw, gh) => CALIB_TARGETS.map(t => { const p = Homography.apply(H, t.x, t.y); return { x: p.x * srcW / gw, y: p.y * srcH / gh }; });
-    let points = toSrc(best.Hbi, best.w, best.h), refined = false, crossings = 0, crossingsFound = 0, crossingRms = null, autoMatrix = null;
-    if (level.sub) {
-      progress('Verfeinere auf Subpixel …'); await pause();
-      const { gray, gw, gh } = AutoBoardDetector.makeGray(media, srcW, srcH, Math.min(srcW, level.sub.maxW));
-      const P0 = AUTO_TARGETS4.flatMap(t => { const p = Homography.apply(best.Hbi, t.x, t.y); return [p.x * gw / best.w, p.y * gh / best.h]; });
-      const sp = AutoBoardDetector.subpixel(gray, gw, gh, P0, level.sub);
-      const shift = sp ? Math.max(...sp.P.map((v, i) => Math.abs(v - P0[i]))) : Infinity;
-      if (sp && sp.n >= sp.minOk && shift < 0.08 * gw) {
-        refined = true;
-        const Hb = homog4(AUTO_TARGETS4, [0, 1, 2, 3].map(i => ({ x: sp.P[2 * i], y: sp.P[2 * i + 1] })));
-        if (Hb && level.cross) {
-          progress('Vermesse alle 80 möglichen Drahtkreuzungen …'); await pause();
-          const fc = AutoBoardDetector.fitCrossings(gray, gw, gh, Hb);
-          if (fc) {
-            crossings = fc.n; crossingsFound = fc.found; crossingRms = fc.rms;
-            const HbiCross = Homography.invert(fc.Hcb);
-            if (HbiCross) {
-              const ptsA = toSrc(Hb, gw, gh), ptsB = toSrc(HbiCross, gw, gh);
-              const pxmm0 = Math.max(1e-6, pxPerMmFromAnchors(ptsA));
-              const dev = ptsA.reduce((sum, q, i) => sum + Math.hypot(q.x - ptsB[i].x, q.y - ptsB[i].y), 0) / ptsA.length / pxmm0;
-              // Tolerante Plausibilitätsprüfung: einzelne fehlende/ungenau erkannte
-              // Drahtkreuzungen dürfen die automatische Kalibrierung nicht unnötig verhindern.
-              if (fc.n >= 20 && fc.rms <= 1.25 && dev <= (isLowRes ? 1.8 : 1.25)) {
-                const sx = gw / srcW, sy = gh / srcH;
-                autoMatrix = fc.Hcb.map(row => [row[0] * sx, row[1] * sy, row[2]]);
-                points = ptsB;
-              }
-            }
+
+    // --- Subpixel-Verfeinerung der Drähte und Messung aller 80 Drahtkreuzungen (Graubild in ≤1920 px Breite)
+    progress('Verfeinere auf Subpixel …'); await pause();
+    const { gray, gw, gh, rgba } = AutoBoardDetector.makeGray(media, srcW, srcH, Math.min(srcW, level.sub.maxW));
+    const sx = gw / best.w, sy = gh / best.h;
+    let Hm2g = [[best.Hbi[0][0] * sx, best.Hbi[0][1] * sx, best.Hbi[0][2] * sx], [best.Hbi[1][0] * sy, best.Hbi[1][1] * sy, best.Hbi[1][2] * sy], best.Hbi[2].slice()];   // Modell → Graubild
+    let refined = false, crossings = 0, crossingsFound = 0, crossingRms = null, geometryOK = false;
+    const P0 = AUTO_TARGETS4.flatMap(t => { const p = Homography.apply(best.Hbi, t.x, t.y); return [p.x * gw / best.w, p.y * gh / best.h]; });
+    const bullForSubpixel = best.bull ? { x: best.bull.x * gw / best.w, y: best.bull.y * gh / best.h } : null;
+    const sp = AutoBoardDetector.subpixel(gray, gw, gh, P0, { ...level.sub, bull: bullForSubpixel });
+    const shift = sp ? Math.max(...sp.P.map((v, i) => Math.abs(v - P0[i]))) : Infinity;
+    if (sp && sp.n >= sp.minOk && shift < 0.08 * gw) {
+      refined = true;
+      const Hb = homog4(AUTO_TARGETS4, [0, 1, 2, 3].map(i => ({ x: sp.P[2 * i], y: sp.P[2 * i + 1] })));
+      if (Hb) {
+        Hm2g = Hb;
+        progress('Vermesse alle 80 möglichen Drahtkreuzungen …'); await pause();
+        const fc = AutoBoardDetector.fitCrossings(gray, gw, gh, Hb);
+        if (fc) {
+          crossings = fc.n; crossingsFound = fc.found; crossingRms = fc.rms;
+          const HbiCross = Homography.invert(fc.Hcb);
+          if (HbiCross) {
+            const ptsA = toSrc(Hb, gw, gh), ptsB = toSrc(HbiCross, gw, gh), pxmm0 = Math.max(1e-6, pxPerMmFromAnchors(ptsA));
+            const dev = ptsA.reduce((sum, q, i) => sum + Math.hypot(q.x - ptsB[i].x, q.y - ptsB[i].y), 0) / ptsA.length / pxmm0;
+            if (fc.n >= 14 && fc.rms <= 3.0 && dev <= (isLowRes ? 4.5 : 3.5)) { Hm2g = HbiCross; geometryOK = true; }
           }
         }
-        if (!autoMatrix) points = toSrc(Hb, gw, gh);
       }
     }
-    const pxPerMm = pxPerMmFromAnchors(points);
+
+    // --- 20er-Ausrichtung aus den Zahlen des Zahlenrings (keine Annahme über „oben“)
+    progress('Lese Zahlenring und bestimme die 20 …'); await pause();
+    let orientation; try { orientation = BoardOrientation.resolve(gray, gw, gh, Hm2g); } catch (e) { orientation = { ok: false, reason: `Zifferndetektion fehlgeschlagen: ${e?.message || e}` }; }
+    const rot = orientation.ok ? orientation.shift * 18 * Math.PI / 180 : 0;
+    const Hg2m = rotateBoardHomography(Homography.invert(Hm2g), rot);     // Graubild → Modell, 20 bei 0°
+    const Hm2gFinal = Homography.invert(Hg2m);
+    const autoMatrix = Hg2m.map(row => [row[0] * gw / srcW, row[1] * gh / srcH, row[2]]);
+    const points = toSrc(Hm2gFinal, gw, gh), pxPerMm = pxPerMmFromAnchors(points);
+
+    // --- Qualitätsprüfung
+    progress('Prüfe Qualität …'); await pause();
+    const bull = best.bull ? { x: best.bull.x, y: best.bull.y, w: best.w, h: best.h } : null;
+    const quality = CalibrationQuality.evaluate({ gray, gw, gh, rgba, Hm2i: Hm2gFinal, crossings, crossingsFound, crossingRms, orientation, bull, geometryOK });
     const confidence = Math.min(1, 0.55 * best.fp + 0.45 * Math.min(1, best.lad / 0.72));
-    return { points, autoMatrix, fp: best.fp, confidence, width: best.width, ms: Math.round(performance.now() - t0), refined, crossings, crossingsFound, crossingRms, pxPerMm, uncertain };
+    return { matrix: autoMatrix, autoMatrix, points, quality, orientation, geometryOK, fp: best.fp, confidence, width: best.width, ms: Math.round(performance.now() - t0), refined, crossings, crossingsFound, crossingRms, pxPerMm, uncertain, bull };
   }
 }
+
+/* =====================================================================
+   Perspektivisch exakte Board-Initialisierung aus den Farbringen
+   ---------------------------------------------------------------------
+   Die rot/grünen Doppel- und Triple-Ringe sind die auffälligsten Strukturen des Boards.
+   Ihre Außen-/Innenkanten (4 Ellipsen) werden per RANSAC aus Strahlen vom Bull-Mittelpunkt
+   gefunden. Konzentrische Kreise einer Ebene bilden sich unter jeder Perspektive als Ellipsen
+   mit gemeinsamer Fluchtlinie ab (= Polare des Bull-Bildpunkts). Daraus folgt die Homographie
+   Bild→Board exakt bis auf eine Drehung um den Mittelpunkt; die Drehung kommt aus dem
+   Schwarz/Beige-Muster (mod 36°), die 20 anschließend aus den Zahlen (BoardOrientation).
+   ===================================================================== */
+const GEO = {
+  conicFit(pts) {
+    const n = pts.length; let mx = 0, my = 0; for (const p of pts) { mx += p.x; my += p.y; } mx /= n; my /= n;
+    let sd = 0; for (const p of pts) sd += Math.hypot(p.x - mx, p.y - my); sd = sd / n || 1; const s = Math.SQRT2 / sd;
+    const S = Array.from({ length: 6 }, () => new Array(6).fill(0));
+    for (const p of pts) { const x = (p.x - mx) * s, y = (p.y - my) * s, d = [x * x, x * y, y * y, x, y, 1]; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) S[i][j] += d[i] * d[j]; }
+    const { values, V } = Homography.jacobiEigen(S); let k = 0; for (let i = 1; i < 6; i++) if (values[i] < values[k]) k = i;
+    const [A, B, C, D, E, F] = V.map(r => r[k]);
+    return [A * s * s, B * s * s, C * s * s,
+      D * s - 2 * A * s * s * mx - B * s * s * my, E * s - B * s * s * mx - 2 * C * s * s * my,
+      F - D * s * mx - E * s * my + A * s * s * mx * mx + B * s * s * mx * my + C * s * s * my * my];
+  },
+  dist(q, x, y) { const [a, b, c, d, e, f] = q, v = a * x * x + b * x * y + c * y * y + d * x + e * y + f, gx = 2 * a * x + b * y + d, gy = b * x + 2 * c * y + e; return Math.abs(v) / (Math.hypot(gx, gy) + 1e-12); },
+  ellipseParams(q) {
+    const [A, B, C, D, E, F] = q, det = B * B - 4 * A * C; if (!(det < 0)) return null;
+    const cx = (2 * C * D - B * E) / det, cy = (2 * A * E - B * D) / det, Fc = A * cx * cx + B * cx * cy + C * cy * cy + D * cx + E * cy + F;
+    const ang = 0.5 * Math.atan2(B, A - C), ca = Math.cos(ang), sa = Math.sin(ang);
+    const q1 = A * ca * ca + B * ca * sa + C * sa * sa, q2 = A * sa * sa - B * ca * sa + C * ca * ca;
+    if (!(-Fc / q1 > 0 && -Fc / q2 > 0)) return null;
+    return { cx, cy, a: Math.sqrt(-Fc / q1), b: Math.sqrt(-Fc / q2), ang };
+  },
+  tr: m => m[0].map((_, j) => m.map(r => r[j])),
+  mat(q) { const [A, B, C, D, E, F] = q; return [[A, B / 2, D / 2], [B / 2, C, E / 2], [D / 2, E / 2, F]]; },
+  // Bild→kanonisch (Bull im Ursprung, Kreis mit Radius rho), bis auf eine Drehung
+  circleHomography(q, c, rho) {
+    const Ti = [[1, 0, c.x], [0, 1, c.y], [0, 0, 1]], T = [[1, 0, -c.x], [0, 1, -c.y], [0, 0, 1]];
+    const E1 = Homography.mul3(Homography.mul3(GEO.tr(Ti), GEO.mat(q)), Ti), l = [E1[0][2], E1[1][2], E1[2][2]];
+    if (Math.abs(l[2]) < 1e-12) return null;
+    const P = [[1, 0, 0], [0, 1, 0], [l[0] / l[2], l[1] / l[2], 1]], Pi = Homography.invert(P); if (!Pi) return null;
+    const E2 = Homography.mul3(Homography.mul3(GEO.tr(Pi), E1), Pi);
+    let Q = [[E2[0][0], E2[0][1]], [E2[1][0], E2[1][1]]], f = E2[2][2];
+    if (Q[0][0] + Q[1][1] < 0) { Q = Q.map(r => r.map(v => -v)); f = -f; }
+    if (!(f < 0)) return null;
+    const { values, V } = Homography.jacobiEigen(Q.map(r => r.map(v => v / -f))); if (!(values[0] > 0 && values[1] > 0)) return null;
+    const W = [[0, 0], [0, 0]]; for (let k = 0; k < 2; k++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) W[i][j] += Math.sqrt(values[k]) * V[i][k] * V[j][k];
+    return Homography.mul3([[rho * W[0][0], rho * W[0][1], 0], [rho * W[1][0], rho * W[1][1], 0], [0, 0, 1]], Homography.mul3(P, T));
+  },
+  relativeCircle(G, q) {
+    const Gi = Homography.invert(G); if (!Gi) return null;
+    const Eg = Homography.mul3(Homography.mul3(GEO.tr(Gi), GEO.mat(q)), Gi);
+    return GEO.ellipseParams([Eg[0][0], 2 * Eg[0][1], Eg[1][1], 2 * Eg[0][2], 2 * Eg[1][2], Eg[2][2]]);
+  },
+};
+
+const ColorRings = {
+  RADII: [170, 162, 107, 99],   // Außenkante Doppel, Innenkante Doppel, Außenkante Triple, Innenkante Triple (Farbband-Kanten)
+  mask(rgba, w, h) {
+    const n = w * h, m = new Uint8Array(n);
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+      const r = rgba[p], g = rgba[p + 1], b = rgba[p + 2], hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo;
+      if (hi < 48 || d < 28) continue; const sat = d / (hi || 1); if (sat < .34) continue;
+      let hue = 0; if (hi === r) hue = 60 * (((g - b) / d) % 6); else if (hi === g) hue = 60 * ((b - r) / d + 2); else hue = 60 * ((r - g) / d + 4); if (hue < 0) hue += 360;
+      if (((hue <= 25 || hue >= 336) && hi > 55) || (hue >= 70 && hue <= 190 && hi > 55 && sat > .30)) m[i] = 1;
+    }
+    return m;
+  },
+  // Pro Strahl vom Bull die letzten vier Farbband-Kanten (von außen: Doppel außen, Doppel innen, Triple außen, Triple innen)
+  families(m, w, h, c, nRays = 360) {
+    const fams = [[], [], [], []], smax = 2 * Math.hypot(w, h);
+    for (let k = 0; k < nRays; k++) {
+      const t = 2 * Math.PI * k / nRays, dx = Math.cos(t), dy = Math.sin(t), bnd = []; let inRun = false, start = 0, gap = 0, last = 0;
+      const push = () => { if (last - start >= 1.5) bnd.push(start, last); };
+      for (let s = 4; s < smax; s += 0.5) {
+        const x = c.x + s * dx, y = c.y + s * dy; if (x < 0 || y < 0 || x >= w - 1 || y >= h - 1) break;
+        if (m[Math.round(y) * w + Math.round(x)]) { if (!inRun) { inRun = true; start = s; } last = s; gap = 0; }
+        else if (inRun) { gap += 0.5; if (gap > 2.0) { push(); inRun = false; } }
+      }
+      if (inRun) push();
+      for (let j = 0; j < 4; j++) { const idx = bnd.length - 1 - j; if (idx >= 0) fams[j].push({ x: c.x + bnd[idx] * dx, y: c.y + bnd[idx] * dy, k, s: bnd[idx] }); }
+    }
+    return fams;
+  },
+  ransacOne(pts, w, h, c, tol = 1.5, iters = 400) {
+    const minD = Math.min(w, h); let seed = 987654321; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296; let best = null;
+    if (pts.length < 40) return null;
+    for (let it = 0; it < iters; it++) {
+      const smp = [], used = new Set(); while (smp.length < 6) { const i = (rnd() * pts.length) | 0; if (!used.has(i)) { used.add(i); smp.push(pts[i]); } }
+      const q = GEO.conicFit(smp), ep = GEO.ellipseParams(q); if (!ep) continue;
+      const mn = Math.min(ep.a, ep.b), mx = Math.max(ep.a, ep.b); if (!(mn > 0.03 * minD && mx < 2.5 * minD && mn / mx > 0.22)) continue;
+      if (Math.hypot(ep.cx - c.x, ep.cy - c.y) > 0.95 * mx) continue;
+      let cnt = 0; for (const p of pts) if (GEO.dist(q, p.x, p.y) < tol) cnt++;
+      if (!best || cnt > best.cnt) best = { q, cnt };
+    }
+    if (!best) return null; let q = best.q;
+    for (let r = 0; r < 4; r++) { const inl = pts.filter(p => GEO.dist(q, p.x, p.y) < tol * 1.3); if (inl.length < 25) break; q = GEO.conicFit(inl); }
+    const inl = pts.filter(p => GEO.dist(q, p.x, p.y) < tol), bins = new Set(inl.map(p => (p.k / 10) | 0)), ep = GEO.ellipseParams(q); if (!ep) return null;
+    return { q, ep, cnt: inl.length, n: pts.length, cover: bins.size / 36 };
+  },
+  find(rgba, w, h, bull) {
+    if (!bull || !bull.reliable) return null;
+    const m = ColorRings.mask(rgba, w, h); return ColorRings.families(m, w, h, bull).map(f => ColorRings.ransacOne(f, w, h, bull));
+  },
+  evalCenter(fam, c) {
+    const G = GEO.circleHomography(fam[0].q, c, 1); if (!G) return null; let cost = 0; const info = [];
+    for (let j = 1; j < 4; j++) {
+      const rc = GEO.relativeCircle(G, fam[j].q); if (!rc) return null;
+      const rr = Math.sqrt(rc.a * rc.b), asp = Math.min(rc.a, rc.b) / Math.max(rc.a, rc.b), off = Math.hypot(rc.cx, rc.cy) / rr, want = ColorRings.RADII[j] / 170;
+      cost += 25 * Math.pow(rr / want - 1, 2) + Math.pow(1 - asp, 2) + off * off; info.push({ rr, want, asp, off });
+    }
+    return { cost, G, info };
+  },
+  solve(fam, bull) {
+    if (!fam || fam.some(f => !f) || fam.some(f => f.cover < 0.55)) return null;
+    let c = { x: bull.x, y: bull.y }, cur = ColorRings.evalCenter(fam, c); if (!cur) return null;
+    for (const step of [4, 2, 1, 0.5, 0.25, 0.1]) { let imp = true, it = 0; while (imp && it++ < 40) { imp = false; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const c2 = { x: c.x + dx * step, y: c.y + dy * step }, e = ColorRings.evalCenter(fam, c2); if (e && e.cost < cur.cost - 1e-12) { c = c2; cur = e; imp = true; } } } }
+    return { c, G: cur.G, cost: cur.cost, maxRatioErr: Math.max(...cur.info.map(i => Math.abs(i.rr / i.want - 1))), info: cur.info, cover: Math.min(...fam.map(f => f.cover)) };
+  },
+  homography(sol) {   // Modell→Bild (ohne Drehung)
+    const rho = BOARD.rOuter, S = [[rho, 0, 0], [0, rho, 0], [0, 0, 1]], Tm = [[1, 0, BOARD.cx], [0, 1, BOARD.cy], [0, 0, 1]];
+    return Homography.invert(Homography.mul3(Tm, Homography.mul3(S, sol.G)));
+  },
+  phase(sm, w, h, Hm2i) {   // Muster-Phase (mod 36°) des Schwarz/Beige-Wechsels entlang des Radius 134,5 mm
+    const L = new Float64Array(360); let nan = 0, sum = 0; const r = 134.5 * AUTO_K;
+    for (let n = 0; n < 360; n++) { const t = (n - 90) * Math.PI / 180, p = Homography.apply(Hm2i, BOARD.cx + r * Math.cos(t), BOARD.cy + r * Math.sin(t)), xi = Math.round(p.x), yi = Math.round(p.y); if (xi >= 0 && xi < w && yi >= 0 && yi < h) { L[n] = sm[yi * w + xi]; sum += L[n]; } else { L[n] = NaN; nan++; } }
+    if (nan / 360 > 0.14) return null; const mean = sum / (360 - nan); for (let n = 0; n < 360; n++) if (Number.isNaN(L[n])) L[n] = mean;
+    let re = 0, im = 0; for (let n = 0; n < 360; n++) { const a = 2 * Math.PI * n / 36; re += L[n] * Math.cos(a); im -= L[n] * Math.sin(a); }
+    return ((((18 - Math.atan2(im, re) * 18 / Math.PI) + 18) % 36) + 36) % 36 - 18;
+  },
+};
+
+// Hypothese aus den Farbringen: ersetzt die Ellipsen-Schätzung aus Canny-Konturen (bei steilen Winkeln unzuverlässig)
+AutoBoardDetector.analyzeRings = function ({ w, h, sm, dt, rgba, bull }) {
+  const fam = ColorRings.find(rgba, w, h, bull); if (!fam) return null;
+  const sol = ColorRings.solve(fam, bull); if (!sol || sol.maxRatioErr > 0.08) return null;
+  const Hm2i = ColorRings.homography(sol); if (!Hm2i) return null;
+  const rho = ColorRings.phase(sm, w, h, Hm2i); if (rho == null) return null;
+  const P0 = []; for (const dg of AUTO_WIRE4) { const a = (dg + rho - 90) * Math.PI / 180, p = Homography.apply(Hm2i, BOARD.cx + BOARD.rOuter * Math.cos(a), BOARD.cy + BOARD.rOuter * Math.sin(a)); P0.push(p.x, p.y); }
+  const rf = AutoBoardDetector.refine(P0, dt, w, h, bull), Hbi = homog4(AUTO_TARGETS4, [0, 1, 2, 3].map(i => ({ x: rf.P[2 * i], y: rf.P[2 * i + 1] }))); if (!Hbi) return null;
+  return { Hbi, fp: AutoBoardDetector.finalPattern(Hbi, sm, w, h), cost: rf.cost, lad: 0.55 + 0.45 * sol.cover, R: 170, rho, cx: sol.c.x, cy: sol.c.y, bull, viaRings: true };
+};
+
+// ===== Automatische Bestimmung der 20er-Ausrichtung (Zifferndetektion im Zahlenring) =====
+class BoardOrientation {
+  // Entzerrter Patch pro Sektor: tangential ±24 mm, radial 227 → 195 mm, 0,75 mm/Pixel.
+  static get G() { return { cols: 64, rows: 43, mm: 0.75, rTop: 227, rRef: 210, digitMm: 21 }; }
+
+  static bilinear(g, w, h, x, y) {
+    if (x < 0 || y < 0 || x > w - 1.001 || y > h - 1.001) return NaN;
+    const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = y0 * w + x0;
+    return g[i] * (1 - fx) * (1 - fy) + g[i + 1] * fx * (1 - fy) + g[i + w] * (1 - fx) * fy + g[i + w + 1] * fx * fy;
+  }
+
+  // Sektor-Patch (Index i = Modellposition i*18°); Modell→Bild-Homographie Hm2i. Liefert Float32Array(cols*rows) oder null.
+  static samplePatch(gray, gw, gh, Hm2i, i) {
+    const { cols, rows, mm, rTop, rRef } = BoardOrientation.G, out = new Float32Array(cols * rows), phi0 = i * 18 * Math.PI / 180; let bad = 0;
+    for (let y = 0; y < rows; y++) {
+      const r = (rTop - y * mm) * AUTO_K;
+      for (let x = 0; x < cols; x++) {
+        const phi = phi0 + ((x - (cols - 1) / 2) * mm) / rRef;
+        const p = Homography.apply(Hm2i, BOARD.cx + r * Math.sin(phi), BOARD.cy - r * Math.cos(phi));
+        const v = BoardOrientation.bilinear(gray, gw, gh, p.x, p.y);
+        if (Number.isNaN(v)) { bad++; out[y * cols + x] = 0; } else out[y * cols + x] = v;
+      }
+    }
+    return bad > 0.15 * cols * rows ? null : out;
+  }
+
+  // Glyphen (Ziffern 1–20), auf Höhe 28 px normiert, weiß = 1. Standard: Canvas-Schrift; im Test überschreibbar.
+  static buildGlyphs() {
+    const H = Math.round(BoardOrientation.G.digitMm / BoardOrientation.G.mm), res = {};
+    const cv = document.createElement('canvas'); cv.width = 360; cv.height = 220; const g = cv.getContext('2d', { willReadFrequently: true });
+    for (let n = 1; n <= 20; n++) {
+      g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#fff'; g.font = 'bold 150px Arial, Helvetica, "Liberation Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(String(n), cv.width / 2, cv.height / 2);
+      const d = g.getImageData(0, 0, cv.width, cv.height).data; let x0 = cv.width, x1 = -1, y0 = cv.height, y1 = -1;
+      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[4 * (y * cv.width + x)] > 100) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) return null;
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, sc = H / bh, W = Math.max(4, Math.round(bw * sc));
+      const src = new Float32Array(bw * bh); for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) src[y * bw + x] = d[4 * ((y0 + y) * cv.width + x0 + x)] / 255;
+      const a = new Float32Array(W * H);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { // Box-Mittelung beim Verkleinern
+        const sx0 = x * bw / W, sx1 = (x + 1) * bw / W, sy0 = y * bh / H, sy1 = (y + 1) * bh / H; let s = 0, c = 0;
+        for (let yy = Math.floor(sy0); yy < Math.ceil(sy1); yy++) for (let xx = Math.floor(sx0); xx < Math.ceil(sx1); xx++) { s += src[Math.min(bh - 1, yy) * bw + Math.min(bw - 1, xx)]; c++; }
+        a[y * W + x] = c ? s / c : 0;
+      }
+      res[n] = { w: W, h: H, a };
+    }
+    return res;
+  }
+
+  static glyphs() { if (!BoardOrientation._glyphs) BoardOrientation._glyphs = BoardOrientation.buildGlyphs(); return BoardOrientation._glyphs; }
+
+  static resample(gl, sx, sy) {
+    const W = Math.max(4, Math.round(gl.w * sx)), H = Math.max(4, Math.round(gl.h * sy)), a = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const fx = (x + .5) * gl.w / W - .5, fy = (y + .5) * gl.h / H - .5, x0 = Math.max(0, Math.min(gl.w - 2, Math.floor(fx))), y0 = Math.max(0, Math.min(gl.h - 2, Math.floor(fy)));
+      const tx = Math.max(0, Math.min(1, fx - x0)), ty = Math.max(0, Math.min(1, fy - y0)), i = y0 * gl.w + x0;
+      a[y * W + x] = gl.a[i] * (1 - tx) * (1 - ty) + gl.a[i + 1] * tx * (1 - ty) + gl.a[i + gl.w] * (1 - tx) * ty + gl.a[i + gl.w + 1] * tx * ty;
+    }
+    // leichte Unschärfe passend zum Kamerabild
+    const b = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0, c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const wgt = (dx === 0 ? 2 : 1) * (dy === 0 ? 2 : 1); s += wgt * a[yy * W + xx]; c += wgt; } b[y * W + x] = s / c; }
+    let S = 0, S2 = 0; for (const v of b) { S += v; S2 += v * v; }
+    return { w: W, h: H, a: b, S, S2 };
+  }
+
+  static variants() {
+    if (BoardOrientation._variants) return BoardOrientation._variants;
+    const gl = BoardOrientation.glyphs(); if (!gl) return null; const out = {};
+    for (let n = 1; n <= 20; n++) { out[n] = []; for (const sy of [0.88, 1.0, 1.12]) for (const sx of [0.8, 1.0, 1.2]) out[n].push(BoardOrientation.resample(gl[n], sx, sy)); }
+    return (BoardOrientation._variants = out);
+  }
+
+  // beste Korrelation (positiv: helle Ziffer auf dunklem Grund; negativ: dunkle Ziffer) eines Patches mit Zahl n
+  static match(patch, n, vars) {
+    const { cols, rows } = BoardOrientation.G, N = cols * rows; let mean = 0; for (let k = 0; k < N; k++) mean += patch[k]; mean /= N;
+    const pm = new Float32Array(N); let pn = 0; for (let k = 0; k < N; k++) { pm[k] = patch[k] - mean; pn += pm[k] * pm[k]; } pn = Math.sqrt(pn) || 1;
+    let best = -2, worst = 2;
+    for (const t of vars[n]) {
+      const den = Math.sqrt(Math.max(1e-9, t.S2 - t.S * t.S / N)); const cx0 = (cols - t.w) >> 1, cy0 = (rows - t.h) >> 1;
+      for (let dy = -6; dy <= 6; dy += 2) for (let dx = -10; dx <= 10; dx += 2) {
+        const ox = cx0 + dx, oy = cy0 + dy; if (ox < 0 || oy < 0 || ox + t.w > cols || oy + t.h > rows) continue;
+        let s = 0; for (let y = 0; y < t.h; y++) { const pr = (oy + y) * cols + ox, tr = y * t.w; for (let x = 0; x < t.w; x++) s += pm[pr + x] * t.a[tr + x]; }
+        const c = s / (pn * den); if (c > best) best = c; if (c < worst) worst = c;
+      }
+    }
+    return { pos: best, neg: -worst };
+  }
+
+  // Hauptfunktion: bestimmt s (gerade, 0…18) mit „reale Zahl auf Modellslot i = SECTOR_ORDER[(i+s)%20]“.
+  static resolve(gray, gw, gh, Hm2i) {
+    const vars = BoardOrientation.variants(); if (!vars) return { ok: false, reason: 'Ziffern-Schablonen nicht verfügbar' };
+    const Mp = [], Mn = []; let usable = 0;
+    for (let i = 0; i < 20; i++) {
+      const patch = BoardOrientation.samplePatch(gray, gw, gh, Hm2i, i);
+      if (!patch) { Mp.push(null); Mn.push(null); continue; }
+      usable++; const rp = [], rn = []; for (let n = 1; n <= 20; n++) { const m = BoardOrientation.match(patch, n, vars); rp[n] = m.pos; rn[n] = m.neg; } Mp.push(rp); Mn.push(rn);
+    }
+    if (usable < 12) return { ok: false, reason: `Zahlenring nur in ${usable}/20 Sektoren sichtbar` };
+    // Pro Slot z-normieren (Unterschiede zwischen den 20 Zahlen zählen, nicht die Gesamthelligkeit des Patches) + Treffer zählen.
+    const zOf = M => M.map(r => { if (!r) return null; let m = 0, q = 0; for (let n = 1; n <= 20; n++) m += r[n]; m /= 20; for (let n = 1; n <= 20; n++) q += (r[n] - m) ** 2; const sd = Math.sqrt(q / 20) || 1e-6; const z = []; for (let n = 1; n <= 20; n++) z[n] = (r[n] - m) / sd; return z; });
+    const top = M => M.map(r => { if (!r) return -1; let b = 1; for (let n = 2; n <= 20; n++) if (r[n] > r[b]) b = n; return b; });
+    const evalM = (Z, T, s, mirror) => { let t = 0, h = 0, c = 0; for (let i = 0; i < 20; i++) { if (!Z[i]) continue; const idx = mirror ? (((s - i) % 20) + 20) % 20 : (i + s) % 20, num = SECTOR_ORDER[idx]; t += Z[i][num]; if (T[i] === num) h++; c++; } return { score: t / c, hits: h / c }; };
+    const res = [];
+    for (const [pol, M] of [['hell', Mp], ['dunkel', Mn]]) { const Z = zOf(M), T = top(M); for (const mirror of [false, true]) for (let s = 0; s < 20; s++) res.push({ s, mirror, pol, ...evalM(Z, T, s, mirror) }); }
+    const mx = (pol, mirror) => Math.max(...res.filter(r => r.pol === pol && r.mirror === mirror).map(r => r.score));
+    const usePol = mx('hell', false) >= mx('dunkel', false) ? 'hell' : 'dunkel';
+    const cand = res.filter(r => r.pol === usePol && !r.mirror).sort((a, b) => b.score - a.score), best = cand[0];
+    const even = cand.filter(r => r.s % 2 === 0), bestEven = even[0], second = even[1];
+    const mean = even.reduce((a, r) => a + r.score, 0) / even.length, sd = Math.sqrt(even.reduce((a, r) => a + (r.score - mean) ** 2, 0) / even.length) || 1e-6;
+    const mir = res.filter(r => r.pol === usePol && r.mirror).sort((a, b) => b.score - a.score)[0];
+    const margin = bestEven.score - second.score, z = (bestEven.score - mean) / sd;
+    return { ok: true, shift: bestEven.s, score: bestEven.score, second: second.score, margin, z, hits: bestEven.hits, secondHits: second.hits, polarity: usePol, parityOK: best.s % 2 === 0, mirrorScore: mir.score, mirrored: mir.score > bestEven.score + 0.02, usable, scores: even.map(r => [r.s, +r.score.toFixed(3), +r.hits.toFixed(2)]) };
+  }
+}
+
+/* =====================================================================
+   Qualitätsprüfung einer automatischen Kalibrierung (pro Kamera)
+   Jede Prüfung liefert 'ok' | 'warn' | 'fail'. Gespeichert wird nur bei 'ok'.
+   ===================================================================== */
+const CalibrationQuality = {
+  // Drahtlage: Kantenprofile senkrecht zu den 4 Ringdrähten (99/107/162/170 mm) und den 20 Speichen.
+  wire(gray, gw, gh, Hm2i, pxPerMm) {
+    const S = AutoBoardDetector.stations(120, [30, 45, 60, 75, 85, 115, 125, 135, 145, 152]);
+    const P = AUTO_TARGETS4.flatMap(t => { const p = Homography.apply(Hm2i, t.x, t.y); return [p.x, p.y]; });
+    const win = Math.max(2.5, Math.min(14, (pxPerMm || 1.2) * 2.8)), m = AutoBoardDetector.measure(gray, gw, gh, P, S, win, 0.25, Math.max(1.0, 3.5 * Math.min(1, 640 / gw)));
+    if (!m) return null;
+    const mmPerModel = 170 / BOARD.rOuter, ring = [], spokeOk = new Array(20).fill(0), spokeAll = new Array(20).fill(0), spokeAbs = [];
+    const resMm = i => { const b = [S.bx[i], S.by[i]], a = Homography.apply(Hm2i, b[0], b[1]), q = Homography.apply(Hm2i, b[0] + 0.5 * S.nx[i], b[1] + 0.5 * S.ny[i]), L = Math.hypot(q.x - a.x, q.y - a.y); return L > 1e-9 ? m.res[i] * 0.5 * mmPerModel / L : NaN; };
+    const med = a => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+    for (let g = 0; g < 4; g++) { const abs = []; let ok = 0; for (let k = 0; k < 120; k++) { const i = g * 120 + k, r = m.res[i]; if (Number.isFinite(r) && Math.abs(r) <= win - 0.5) { ok++; abs.push(Math.abs(resMm(i))); } } ring.push({ cover: ok / 120, medMm: med(abs) }); }
+    for (let k = 0; k < 20; k++) for (let j = 0; j < 10; j++) { const i = 480 + k * 10 + j, r = m.res[i]; spokeAll[k]++; if (Number.isFinite(r) && Math.abs(r) <= win - 0.5) { spokeOk[k]++; spokeAbs.push(Math.abs(resMm(i))); } }
+    const okSpokes = spokeOk.filter(v => v >= 6).length;
+    const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    return { ring, ringCover: mean(ring.map(r => r.cover)), ringMinCover: Math.min(...ring.map(r => r.cover)), ringMedMm: mean(ring.map(r => r.medMm || 99)), spokeCover: okSpokes / 20, spokeMedMm: med(spokeAbs), okSpokes };
+  },
+  // Farbringe: Doppel-/Triple-Ring müssen rot/grün sein, Einfachfelder nicht; zeigt Mittelpunkt und Maßstab unabhängig von Kanten.
+  color(rgba, gw, gh, Hm2i) {
+    const m = ColorRings.mask(rgba, gw, gh), K = AUTO_K;
+    const at = (rmm, deg, dr = 0) => { const a = deg * Math.PI / 180, r = (rmm + dr) * K, p = Homography.apply(Hm2i, BOARD.cx + r * Math.sin(a), BOARD.cy - r * Math.cos(a)), x = Math.round(p.x), y = Math.round(p.y); return x >= 0 && y >= 0 && x < gw && y < gh ? m[y * gw + x] : -1; };
+    const frac = (rmm, wantOn, spread) => { let ok = 0, n = 0; for (let d = 0; d < 360; d += 2) { let v = -1; for (const dr of spread) { const t = at(rmm, d, dr); if (t >= 0) v = Math.max(v, t); } if (v < 0) continue; n++; if ((v === 1) === wantOn) ok++; } return n > 40 ? ok / n : NaN; };
+    const on = [frac(166, true, [-1, 0, 1]), frac(103, true, [-1, 0, 1])], off = [frac(135, false, [0]), frac(60, false, [0]), frac(35, false, [0])];
+    return { on: Math.min(...on), off: Math.min(...off), onVals: on, offVals: off };
+  },
+  geometry(Hm2i, gw, gh) {
+    const c = Homography.apply(Hm2i, BOARD.cx, BOARD.cy), px = Homography.apply(Hm2i, BOARD.cx + 1, BOARD.cy), py = Homography.apply(Hm2i, BOARD.cx, BOARD.cy + 1);
+    const a = px.x - c.x, b = py.x - c.x, cc = px.y - c.y, d = py.y - c.y, t = a * a + b * b + cc * cc + d * d, det = Math.abs(a * d - b * cc), disc = Math.sqrt(Math.max(0, t * t - 4 * det * det));
+    const smax = Math.sqrt((t + disc) / 2), smin = Math.sqrt(Math.max(0, (t - disc) / 2)), tilt = Math.acos(Math.min(1, smin / (smax || 1))) * 180 / Math.PI;
+    let az = NaN; try { const p = DartPhysics.pose(Hm2i, gw, gh), dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], Cb = [-dot(p.r1, p.t), -dot(p.r2, p.t)]; az = (Math.atan2(Cb[0] - BOARD.cx, -(Cb[1] - BOARD.cy)) * 180 / Math.PI + 360) % 360; } catch (_) {}
+    return { center: c, tiltDeg: tilt, azimuthDeg: az, inside: c.x > 0 && c.y > 0 && c.x < gw && c.y < gh, pxPerMm: smax * BOARD.rOuter / 170 };
+  },
+  evaluate({ gray, gw, gh, rgba, Hm2i, crossings, crossingsFound, crossingRms, orientation, bull, geometryOK }) {
+    const checks = [], add = (id, label, value, state, text) => checks.push({ id, label, value, state, text });
+    const st = (v, okLim, warnLim, higherBetter = true) => (higherBetter ? (v >= okLim ? 'ok' : v >= warnLim ? 'warn' : 'fail') : (v <= okLim ? 'ok' : v <= warnLim ? 'warn' : 'fail'));
+    const geo = CalibrationQuality.geometry(Hm2i, gw, gh);
+    add('geometry', 'Lage & Perspektive', `${geo.tiltDeg.toFixed(0)}° Neigung`, geo.inside && geo.tiltDeg < 82 ? 'ok' : 'fail', geo.inside ? (geo.tiltDeg < 82 ? 'Board-Mittelpunkt im Bild, Neigung plausibel' : 'Neigung unplausibel steil') : 'Board-Mittelpunkt liegt außerhalb des Bildes');
+    add('crossings', 'Drahtkreuzungen', `${crossings || 0}/${crossingsFound || 0} von 80`, geometryOK ? st(crossings || 0, 60, 45) : 'fail', geometryOK ? 'Kreuzungen von Ringen und Speichen wurden gemessen' : 'zu wenige Drahtkreuzungen für eine sichere Geometrie');
+    add('rms', 'Kreuzungs-Restfehler', `${(crossingRms ?? 99).toFixed(2)} Modell-px`, st(crossingRms ?? 99, 1.8, 2.6, false), 'mittlere Abweichung der Kreuzungen von der angepassten Homographie');
+    const wire = CalibrationQuality.wire(gray, gw, gh, Hm2i, geo.pxPerMm);
+    if (wire) {
+      const cs = st(wire.ringCover, 0.7, 0.55), rs = Math.min(cs === 'ok' ? 2 : cs === 'warn' ? 1 : 0, wire.ringMedMm <= 2.4 ? 2 : wire.ringMedMm <= 3.2 ? 1 : 0);
+      add('rings', 'Ring-Drähte (Triple/Doppel)', `${Math.round(wire.ringCover * 100)} % auf Draht · ${wire.ringMedMm.toFixed(1)} mm`, ['fail', 'warn', 'ok'][rs], 'Linien liegen auf den sichtbaren Ringdrähten');
+      add('spokes', 'Speichen-Drähte', `${wire.okSpokes}/20 Speichen · ${wire.spokeMedMm.toFixed(1)} mm`, st(wire.spokeCover, 0.8, 0.6), 'Sektorgrenzen liegen auf den sichtbaren Speichen');
+    } else add('rings', 'Drahtlage', '–', 'fail', 'Drahtprüfung nicht möglich');
+    if (rgba) {
+      const col = CalibrationQuality.color(rgba, gw, gh, Hm2i);
+      add('colors', 'Farbringe', `${Math.round(col.on * 100)} % Ringe gefärbt, ${Math.round((1 - col.off) * 100)} % Fehlfarbe`, Number.isFinite(col.on) && col.on >= 0.85 && col.off >= 0.8 ? 'ok' : (col.on >= 0.7 && col.off >= 0.7 ? 'warn' : 'fail'), 'Doppel- und Triple-Ring liegen auf den roten/grünen Feldern, Einfachfelder nicht');
+    }
+    if (bull) { const c = geo.center, dist = Math.hypot(c.x - bull.x * gw / (bull.w || gw), c.y - bull.y * gh / (bull.h || gh)), tol = Math.max(3, gw * 0.005); add('bull', 'Bullseye-Mittelpunkt', `${dist.toFixed(1)} px Abstand`, dist <= tol ? 'ok' : dist <= 2 * tol ? 'warn' : 'fail', 'Mittelpunkt stimmt mit dem erkannten roten Bull überein'); }
+    if (orientation && orientation.ok) {
+      const strong = orientation.hits >= 0.3 && orientation.margin >= 0.35 && orientation.z >= 1.6 && orientation.parityOK && !orientation.mirrored;
+      const weak = orientation.hits >= 0.18 && orientation.margin >= 0.2 && !orientation.mirrored;
+      add('orientation', '20er-Richtung', `Verschiebung ${orientation.shift / 2 * 36}° · ${Math.round(orientation.hits * 100)} % Zahlen erkannt`, strong ? 'ok' : weak ? 'warn' : 'fail', strong ? 'die 20 wurde anhand der Zahlen eindeutig bestimmt' : 'Zahlen nur unsicher lesbar – 20 nicht eindeutig');
+    } else add('orientation', '20er-Richtung', '–', 'fail', orientation?.reason || 'Zahlenring nicht auswertbar');
+    const fails = checks.filter(c => c.state === 'fail'), warns = checks.filter(c => c.state === 'warn');
+    return { status: fails.length ? 'failed' : warns.length ? 'uncertain' : 'ok', checks, azimuthDeg: geo.azimuthDeg, tiltDeg: geo.tiltDeg, pxPerMm: geo.pxPerMm, reasons: [...fails, ...warns].map(c => `${c.label}: ${c.value} – ${c.text}`) };
+  },
+  // Gemeinsame Plausibilität: Kameras stehen ungefähr im Abstand 120° (nur Hinweis, ersetzt keine optische Prüfung)
+  spacingHint(az) {
+    const v = az.filter(Number.isFinite); if (v.length < 3) return null; const s = v.slice().sort((a, b) => a - b), gaps = [s[1] - s[0], s[2] - s[1], 360 - s[2] + s[0]];
+    const dev = Math.max(...gaps.map(g => Math.abs(g - 120))); return { gaps, dev, ok: dev <= 40 };
+  },
+};
 
 function loadOpenCV(url) {
   if (window.__cvReady) return window.__cvReady;
@@ -3029,7 +3495,7 @@ class AutoDartsEngine {
     this.cfg = merge(DEFAULTS, opts);
     if (!this.cfg.container) throw new Error('AutoDartsEngine: "container" fehlt');
     this.listeners = {};
-    this.H = null; this.Hinv = null; this.camSize = null; this.k1 = 0;
+    this.H = null; this.Hinv = null; this.camSize = null; this.k1 = 0; this._provisionalCalibration = false; this.orientationDeltaRad = 0; this._orientationPickOverlay = null;
     this.state = 'idle'; this.still = 0; this.prev = null; this.reference = null; this.timer = null;
     this._driftLastCheck = 0; this._driftRunning = false; this._driftVotes = 0;
     this.isVideoFileMode = false; this.isScreenshotMode = false; this.activeMedia = null; this.lsKey = LS_KEY;
@@ -3087,7 +3553,7 @@ class AutoDartsEngine {
     this.H = this.Hinv = null; this.motion.roi = null;
     this.loadHomography();
     if (this.H) { this.beginDetection(); }
-    else if (this.isVideoFileMode) { this.setStatus('Video-Sequenz geladen – bitte kalibrieren'); this.calibrate(); }
+    else if (this.isVideoFileMode) { this.setStatus('Video-Sequenz geladen – automatische Kalibrierung …'); this.autoCalibrate(); }
     else this.setStatus('Stream empfangen – bitte kalibrieren');
     this.emit('media-ready', { calibrated: !!this.H });
   }
@@ -3125,7 +3591,7 @@ class AutoDartsEngine {
     this.loadHomography();
     if (!this._shotClick) { this._shotClick = e => this.onShotClick(e); this.cfg.container.addEventListener('pointerdown', this._shotClick); }
     this.updateReferenceInfo('none', 'Statischer Screenshot geladen', 'Keine Live-Differenzanalyse');
-    this.setStatus(this.H ? 'Screenshot geladen – Kalibrierung gefunden' : 'Screenshot geladen – Auto-Erkennung oder 19 Punkte setzen');
+    this.setStatus(this.H ? 'Screenshot geladen – Kalibrierung gefunden' : 'Screenshot geladen – automatische Kalibrierung starten');
     this.emit('media-ready', { calibrated: !!this.H, screenshot: true });
   }
 
@@ -3158,7 +3624,7 @@ class AutoDartsEngine {
     try {
       const raw = JSON.parse(localStorage.getItem(this.lsKey) || 'null');
       if (!raw || !raw.matrix) return;
-      let H = raw.matrix; this.k1 = raw.k1 || 0;
+      let H = raw.matrix; this.k1 = raw.k1 || 0; this.orientationDeltaRad = Number(raw.orientationDeltaRad || 0); this._provisionalCalibration = false;
       if (raw.width && this.camSize && (raw.width !== this.camSize.w || raw.height !== this.camSize.h)) {
         H = Homography.rescaleSource(H, raw.width / this.camSize.w, raw.height / this.camSize.h);
       }
@@ -3238,60 +3704,111 @@ class AutoDartsEngine {
     return true;
   }
 
-  async autoCalibrate() {
+  // Analyse OHNE zu speichern: liefert Matrix + Qualitätsbericht. Gespeichert wird erst durch commitAuto().
+  async analyzeAuto() {
     this.stopDetection();
     const media = this.media;
-    // USB-Webcams liefern das erste Frame manchmal erst kurz nach dem Öffnen des Streams.
     if (media && media.tagName === 'VIDEO' && !media.videoWidth) {
       this.setStatus('Warte auf erstes Kamerabild …');
-      await new Promise(resolve => {
-        let done = false;
-        const finish = () => { if (!done) { done = true; media.removeEventListener('loadeddata', finish); resolve(); } };
-        media.addEventListener('loadeddata', finish, { once: true });
-        setTimeout(finish, 2500);
-      });
+      await new Promise(resolve => { const finish = () => resolve(); if (media.videoWidth) return finish(); media.addEventListener('loadeddata', finish, { once: true }); setTimeout(finish, 2500); });
     }
-    if (!media || !(media.videoWidth || media.naturalWidth)) {
-      this.setStatus('Kein Kamerabild vorhanden – Stream prüfen');
-      return false;
-    }
-    this.setStatus('Auto-Erkennung läuft …');
-    let r = null;
-    try { r = await Promise.race([AutoBoardDetector.detect(media, this.cfg, m => this.setStatus(m)), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), 30000))]); }
-    catch (e) { r = null; this.setStatus(`Auto-Erkennung fehlgeschlagen: ${e?.message || 'unbekannter Fehler'}`); }
+    const fail = (reason) => { const q = { status: 'failed', checks: [], reasons: [reason] }; this.lastQuality = q; this.setStatus(reason); this.emit('quality', q); return { ok: false, quality: q, r: null }; };
+    if (!media || !(media.videoWidth || media.naturalWidth)) return fail('Kein Kamerabild vorhanden – Stream prüfen');
+    this.setStatus('Board analysieren …');
+    let r = null, err = null;
+    try { r = await Promise.race([AutoBoardDetector.detect(media, this.cfg, m => this.setStatus(m)), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), 45000))]); }
+    catch (e) { err = e; }
+    if (!r) return fail(err ? `Board-Erkennung fehlgeschlagen: ${err.message || 'unbekannter Fehler'}` : 'Dartboard nicht sicher gefunden – Licht, Fokus und vollständige Außenkante prüfen');
+    this.lastQuality = r.quality; this.emit('quality', r.quality);
+    return { ok: r.quality.status === 'ok', quality: r.quality, r, W: media.videoWidth || media.naturalWidth, HH: media.videoHeight || media.naturalHeight };
+  }
 
-    // Automatik: direkte Homographie aus den tatsächlich erkannten Drahtkreuzungen.
-    // Die Mindestzahl und Qualitätsgrenzen sind bewusst fehlertolerant gewählt.
-    if (r && r.autoMatrix && r.crossings >= 20 && r.crossingRms <= 1.25) {
-      try {
-        const H = r.autoMatrix;
-        this.applyHomography(H);
-        this.k1 = 0;
-        const W = media.videoWidth || media.naturalWidth, HH = media.videoHeight || media.naturalHeight;
-        localStorage.setItem(this.lsKey, JSON.stringify({
-          k1: 0, matrix: H, width: W, height: HH,
-          method: 'auto-all-wire-crossings',
-          geometry: { boardDiameterMm: 340, outerRadiusMm: 170, modelSize: BOARD.size, modelOuterRadius: BOARD.rOuter, aspectRatio: 1 },
-          quality: { crossingCount: r.crossings, crossingCandidates: r.crossingsFound, crossingRmsModelPx: r.crossingRms, pxPerMm: r.pxPerMm, confidence: r.confidence, detectorScore: r.fp },
-          savedAt: Date.now()
-        }));
-        const distCm = DartLocator.estimateCameraDistance(H, W, HH);
-        this.setStatus(`Automatisch kalibriert · ${r.crossings}/${r.crossingsFound} Kreuzungen · Fehler ${r.crossingRms.toFixed(2)} Modell-px · ${Math.round(r.confidence * 100)} %`);
-        this.emit('calibrated', { matrix: H, method: 'auto-all-wire-crossings', distanceCm: distCm, crossingCount: r.crossings, crossingCandidates: r.crossingsFound, rms: r.crossingRms });
-        this.showGrid(true);
-        if (!this.isScreenshotMode && (this.running || !this.timer)) this.beginDetection();
-        return true;
-      } catch (e) {
-        console.warn('Automatische Kreuzungskalibrierung fehlgeschlagen:', e);
-      }
-    }
+  // Speichert eine geprüfte Analyse (nur aufrufen, wenn quality.status === 'ok')
+  commitAuto(p) {
+    const r = p.r, H = r.autoMatrix, W = p.W, HH = p.HH;
+    this.orientationDeltaRad = 0; this.applyHomography(H); this._provisionalCalibration = false; this.k1 = 0;
+    const payload = {
+      k1: 0, matrix: H, width: W, height: HH, method: 'auto-3cam-ring-wire-digits', orientationDeltaRad: 0, orientationMode: 'auto-digits',
+      geometry: { boardDiameterMm: 340, outerRadiusMm: 170, modelSize: BOARD.size, modelOuterRadius: BOARD.rOuter, aspectRatio: 1 },
+      quality: { status: r.quality.status, crossingCount: r.crossings, crossingCandidates: r.crossingsFound, crossingRmsModelPx: r.crossingRms, pxPerMm: r.pxPerMm, confidence: r.confidence, detectorScore: r.fp, azimuthDeg: r.quality.azimuthDeg, orientationShiftDeg: r.orientation.shift * 18, checks: r.quality.checks.map(c => ({ id: c.id, state: c.state, value: c.value })) },
+      savedAt: Date.now()
+    };
+    try { localStorage.setItem(this.lsKey, JSON.stringify(payload)); } catch (e) { console.warn('Kalibrierung konnte nicht gespeichert werden:', e); }
+    const distCm = DartLocator.estimateCameraDistance(H, W, HH);
+    this.setStatus(`Kalibriert · ${r.crossings}/${r.crossingsFound} Drahtkreuzungen · 20 bei ${Math.round(r.orientation.shift * 18)}° gedreht erkannt · ${Math.round(r.confidence * 100)} %`);
+    this.emit('calibrated', { matrix: H, method: payload.method, distanceCm: distCm, crossingCount: r.crossings, crossingCandidates: r.crossingsFound, rms: r.crossingRms });
+    this.showGrid(true);
+    if (!this.isScreenshotMode && (this.running || !this.timer)) this.beginDetection();
+    return true;
+  }
 
-    if (!r || !r.points || r.points.length !== ANCHOR_COUNT) {
-      this.setStatus('Keine sichere automatische Kalibrierung. Board vollständig sichtbar halten, Fokus/Beleuchtung prüfen und erneut versuchen.');
-      return false;
-    }
-    this.setStatus(`Board erkannt, aber Drahtkreuzungen nicht sicher genug (${r.crossings}/${r.crossingsFound || 0}). Keine ungenaue Kalibrierung gespeichert – bitte erneut versuchen.`);
+  // Einzelkamera: analysieren und nur bei Qualität „ok“ speichern; sonst bleibt eine vorhandene Kalibrierung unverändert.
+  async autoCalibrate() {
+    const previousValid = !!this.H;
+    const p = await this.analyzeAuto();
+    if (p.ok) return this.commitAuto(p);
+    const why = p.quality.reasons[0] || 'unbekannt';
+    this.setStatus(`${p.quality.status === 'uncertain' ? 'Erkennung unsicher' : 'Kalibrierung fehlgeschlagen'} – nichts gespeichert. ${why}`);
+    if (previousValid) { this.showGrid(true); if (!this.isScreenshotMode) this.beginDetection(); }
     return false;
+  }
+
+  async pickBoardOrientation() {
+    if (!this.H || !this.camSize || !(this.video?.videoWidth)) {
+      this.setStatus('Zuerst die automatische Board-Erkennung starten, damit die Spinne als Vorschau erscheint.');
+      return false;
+    }
+    if (this._orientationPickOverlay) this._orientationPickOverlay.remove();
+    const host = this.cfg.container, vw=this.video.videoWidth, vh=this.video.videoHeight;
+    const layer=document.createElement('div'); layer.className='orientation-pick-layer';
+    const help=document.createElement('div'); help.className='orientation-pick-help';
+    help.innerHTML='1/2: Klicke auf die Zahl <b>20</b> im äußeren Zahlenring.<small>Danach auf die gegenüberliegende Zahl <b>3</b>. Die Board-Spinne wird anschließend passend gedreht. Escape bricht ab.</small>';
+    const cancel=document.createElement('button'); cancel.type='button'; cancel.className='orientation-pick-cancel'; cancel.textContent='Abbrechen';
+    layer.append(help,cancel); host.append(layer); this._orientationPickOverlay=layer;
+    this.setStatus('Ausrichtung: zuerst die 20, danach die 3 anklicken …');
+    return await new Promise(resolve => {
+      let picks=[];
+      const cleanup=(result)=>{ layer.remove(); if(this._orientationPickOverlay===layer)this._orientationPickOverlay=null; document.removeEventListener('keydown',onKey); resolve(result); };
+      const onKey=e=>{if(e.key==='Escape')cleanup(false);};
+      document.addEventListener('keydown',onKey);
+      cancel.addEventListener('click',e=>{e.stopPropagation();cleanup(false);});
+      layer.addEventListener('pointerdown',e=>{
+        if(e.target===cancel || e.target.closest?.('.orientation-pick-cancel'))return;
+        const rect=host.getBoundingClientRect(), fit=containedImageRect(host,vw,vh);
+        const x=(e.clientX-rect.left-fit.left)*vw/fit.width, y=(e.clientY-rect.top-fit.top)*vh/fit.height;
+        if(x<0||y<0||x>=vw||y>=vh){this.setStatus('Bitte direkt auf die Zahl im Kamerabild klicken.');return;}
+        picks.push({x,y});
+        const mark=document.createElement('div'); mark.className='orientation-pick-marker'+(picks.length===2?' second':'');
+        mark.style.left=`${fit.left+x*fit.width/vw}px`; mark.style.top=`${fit.top+y*fit.height/vh}px`;
+        layer.append(mark);
+        if(picks.length===1){ help.innerHTML='2/2: Jetzt auf die gegenüberliegende Zahl <b>3</b> klicken.<small>Die erste Markierung ist die 20. Kontrolliere, dass du wirklich die 3 gegenüber auswählst.</small>'; return; }
+        const q20=Homography.apply(this.H,picks[0].x,picks[0].y), q3=Homography.apply(this.H,picks[1].x,picks[1].y);
+        const a20=Math.atan2(q20.y-BOARD.cy,q20.x-BOARD.cx), a3=Math.atan2(q3.y-BOARD.cy,q3.x-BOARD.cx);
+        const sep=Math.abs(Math.abs(wrapRadians(a3-a20))-Math.PI);
+        if(sep>28*Math.PI/180){
+          picks=[]; layer.querySelectorAll('.orientation-pick-marker').forEach(n=>n.remove());
+          help.innerHTML='Die Punkte liegen nicht ungefähr gegenüber. Bitte zuerst die <b>20</b>, dann die gegenüberliegende <b>3</b> markieren.<small>Die bisherigen Markierungen wurden verworfen.</small>';
+          this.setStatus('20 und 3 sind nicht gegenüberliegend erkannt – bitte erneut markieren.'); return;
+        }
+        const target20=-Math.PI/2, delta=wrapRadians(target20-a20);
+        const Hnew=rotateBoardHomography(this.H,delta);
+        try {
+          this.applyHomography(Hnew);
+          this.orientationDeltaRad=wrapRadians((this.orientationDeltaRad||0)+delta);
+          if(!this._provisionalCalibration){
+            const raw=JSON.parse(localStorage.getItem(this.lsKey)||'{}');
+            localStorage.setItem(this.lsKey,JSON.stringify({...raw,matrix:Hnew,orientationDeltaRad:this.orientationDeltaRad,orientationMode:'manual-20-3',orientationConfirmedAt:Date.now()}));
+          }
+          this.showGrid(true);
+          this.setStatus(this._provisionalCalibration
+            ? 'Ausrichtung gesetzt (Vorschau). Die Spinne ist gedreht; Drahtprüfung ist noch nicht ausreichend.'
+            : 'Ausrichtung bestätigt: 20 oben, 3 gegenüber. Kalibrierung gespeichert.');
+          if(!this._provisionalCalibration && !this.isScreenshotMode && (this.running||!this.timer))this.beginDetection();
+          this.emit('orientation-set',{deltaRad:delta,provisional:this._provisionalCalibration});
+          cleanup(true);
+        } catch(err){ this.setStatus(`Ausrichtung konnte nicht übernommen werden: ${err.message}`); cleanup(false); }
+      });
+    });
   }
 
   async fineAdjustCalibration() {
@@ -3312,7 +3829,13 @@ class AutoDartsEngine {
       this.setStatus('Feinjustierung zu ungenau – vorherige automatische Kalibrierung bleibt erhalten.');
       return false;
     }
+    const wasProvisional = this._provisionalCalibration;
     this.applyHomography(fit.H); this.k1 = 0;
+    if (wasProvisional) {
+      this.showGrid(true);
+      this.setStatus('Vorschau feinjustiert · Drahtprüfung noch nicht bestätigt; Treffererkennung bleibt gesperrt.');
+      return true;
+    }
     localStorage.setItem(this.lsKey, JSON.stringify({
       k1: 0, matrix: fit.H, width: W, height: Hh, method: 'auto-fine-adjusted',
       geometry: { boardDiameterMm: 340, outerRadiusMm: 170, modelSize: BOARD.size, modelOuterRadius: BOARD.rOuter, aspectRatio: 1 },
@@ -3326,7 +3849,7 @@ class AutoDartsEngine {
     return true;
   }
 
-  clearCalibration() { localStorage.removeItem(this.lsKey); this.k1 = 0; this.H = this.Hinv = null; this.stopDetection(); this.resetTurnState(); }
+  clearCalibration() { localStorage.removeItem(this.lsKey); this.k1 = 0; this.H = this.Hinv = null; this._provisionalCalibration = false; this.orientationDeltaRad = 0; this._orientationPickOverlay?.remove(); this._orientationPickOverlay = null; this.stopDetection(); this.resetTurnState(); }
 
   showGrid(on = true) {
     if (this.gridCvs) this.gridCvs.remove(); this.gridCvs = null;
@@ -3391,7 +3914,7 @@ class AutoDartsEngine {
   emitTurn() { this.emit('turn-update', { count: this.turnDarts.length, max: this.turnLimit, complete: this.turnComplete }); }
 
   beginDetection() {
-    if (!this.camSize) return;
+    if (!this.camSize || this._provisionalCalibration) return;
     this.running = true; this.state = 'init'; this.still = 0; this.prev = null; this.reference = null;
     this.resetTurnState();
     const mediaSource = this.video;
@@ -3406,7 +3929,7 @@ class AutoDartsEngine {
   stopDetection() { clearInterval(this.timer); this.timer = null; this.state = 'idle'; }
 
   newTurn() {
-    if (!this.H || this.isScreenshotMode) return;
+    if (!this.H || this._provisionalCalibration || this.isScreenshotMode) return;
     const mediaSource = this.video;
     if (!mediaSource || !mediaSource.videoWidth) return;
     this.resetTurnState();
@@ -4153,9 +4676,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     const slots = [
-      { id: 'left', name: 'Kamera 1', container: $('camera-wrapper-left'), video: $('webcam'), statusHost: $('cal-status-left'), panelHost: $('cal-panel-left'), codeEl: $('pairing-code-left'), qrEl: $('qrcode-left'), pairStatus: $('pair-status-left'), camStatus: $('camera-status-left'), sourceSelect: $('camera-source-left'), refreshBtn: $('camera-refresh-left'), newCodeBtn: $('btn-new-code-left'), refText: $('ref-text-left'), refMeta: $('ref-meta-left'), refResetBtn: $('btn-ref-reset-left'), autoBtn: $('btn-auto-left'), fineBtn: $('btn-fine-left'), storageKey: 'dartly_pairing_code_left', calKey: LS_KEY + '_left', enabled: true },
-      { id: 'right', name: 'Kamera 2', container: $('camera-wrapper-right'), video: $('webcam-right'), statusHost: $('cal-status-right'), panelHost: $('cal-panel-right'), codeEl: $('pairing-code-right'), qrEl: $('qrcode-right'), pairStatus: $('pair-status-right'), camStatus: $('camera-status-right'), sourceSelect: $('camera-source-right'), refreshBtn: $('camera-refresh-right'), newCodeBtn: $('btn-new-code-right'), refText: $('ref-text-right'), refMeta: $('ref-meta-right'), refResetBtn: $('btn-ref-reset-right'), autoBtn: $('btn-auto-right'), fineBtn: $('btn-fine-right'), storageKey: 'dartly_pairing_code_right', calKey: LS_KEY + '_right', enabled: false },
-      { id: 'third', name: 'Kamera 3', container: $('camera-wrapper-third'), video: $('webcam-third'), statusHost: $('cal-status-third'), panelHost: $('cal-panel-third'), codeEl: $('pairing-code-third'), qrEl: $('qrcode-third'), pairStatus: $('pair-status-third'), camStatus: $('camera-status-third'), sourceSelect: $('camera-source-third'), refreshBtn: $('camera-refresh-third'), newCodeBtn: $('btn-new-code-third'), refText: $('ref-text-third'), refMeta: $('ref-meta-third'), refResetBtn: $('btn-ref-reset-third'), autoBtn: $('btn-auto-third'), fineBtn: $('btn-fine-third'), storageKey: 'dartly_pairing_code_third', calKey: LS_KEY + '_third', enabled: false },
+      { id: 'left', name: 'Kamera 1', container: $('camera-wrapper-left'), video: $('webcam'), statusHost: $('cal-status-left'), panelHost: $('cal-panel-left'), codeEl: $('pairing-code-left'), qrEl: $('qrcode-left'), pairStatus: $('pair-status-left'), camStatus: $('camera-status-left'), sourceSelect: $('camera-source-left'), refreshBtn: $('camera-refresh-left'), newCodeBtn: $('btn-new-code-left'), refText: $('ref-text-left'), refMeta: $('ref-meta-left'), refResetBtn: $('btn-ref-reset-left'), autoBtn: $('btn-auto-left'), fineBtn: $('btn-fine-left'), orientBtn: $('btn-orient-left'), storageKey: 'dartly_pairing_code_left', calKey: LS_KEY + '_left', enabled: true },
+      { id: 'right', name: 'Kamera 2', container: $('camera-wrapper-right'), video: $('webcam-right'), statusHost: $('cal-status-right'), panelHost: $('cal-panel-right'), codeEl: $('pairing-code-right'), qrEl: $('qrcode-right'), pairStatus: $('pair-status-right'), camStatus: $('camera-status-right'), sourceSelect: $('camera-source-right'), refreshBtn: $('camera-refresh-right'), newCodeBtn: $('btn-new-code-right'), refText: $('ref-text-right'), refMeta: $('ref-meta-right'), refResetBtn: $('btn-ref-reset-right'), autoBtn: $('btn-auto-right'), fineBtn: $('btn-fine-right'), orientBtn: $('btn-orient-right'), storageKey: 'dartly_pairing_code_right', calKey: LS_KEY + '_right', enabled: false },
+      { id: 'third', name: 'Kamera 3', container: $('camera-wrapper-third'), video: $('webcam-third'), statusHost: $('cal-status-third'), panelHost: $('cal-panel-third'), codeEl: $('pairing-code-third'), qrEl: $('qrcode-third'), pairStatus: $('pair-status-third'), camStatus: $('camera-status-third'), sourceSelect: $('camera-source-third'), refreshBtn: $('camera-refresh-third'), newCodeBtn: $('btn-new-code-third'), refText: $('ref-text-third'), refMeta: $('ref-meta-third'), refResetBtn: $('btn-ref-reset-third'), autoBtn: $('btn-auto-third'), fineBtn: $('btn-fine-third'), orientBtn: $('btn-orient-third'), storageKey: 'dartly_pairing_code_third', calKey: LS_KEY + '_third', enabled: false },
     ];
     let lastActiveSlot = slots[0];
     const expandedCameraViews = new Set();
@@ -4246,7 +4769,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     bindEvent('turn-pause-skip', 'click', () => finishTurnPause('pause-skipped'));
-    const turnSlots = () => { const act = activeSlots().filter(s => s.engine), cal = act.filter(s => s.engine.H); return (cal.length ? cal : act).map(s => s.engine); };
+    const turnSlots = () => { const act = activeSlots().filter(s => s.engine), cal = act.filter(s => s.engine.H && !s.engine._provisionalCalibration); return (cal.length ? cal : act).map(s => s.engine); };
     function paintTurn(u) {
       const m = u.max; pips.innerHTML = '';
       for (let i = 0; i < m; i++) { const d = document.createElement('span'); d.className = 'dart-pip' + (i < u.count ? ' on' : ''); pips.append(d); }
@@ -4254,7 +4777,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function updateCamStatus() {
-      const n = activeSlots().filter(s => s.engine.H).length;
+      const n = activeSlots().filter(s => s.engine.H && !s.engine._provisionalCalibration).length;
       dot.classList.toggle('calibrated', n > 0);
       statusEl.textContent = n ? `${n} von ${activeSlots().length} Kamera(s) kalibriert` : 'Bitte Kamera(s) kalibrieren';
     }
@@ -4423,6 +4946,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
       engine.lsKey = slot.calKey;
       engine.on('reference-update', info => updateReferenceUI(slot, info));
+      engine.on('quality', () => { window.dartlyRenderQuality && window.dartlyRenderQuality(); });
       engine.on('calibrated', () => { lastActiveSlot = slot; updateCamStatus(); try { paintTri(); } catch (_) {} });
       engine.on('media-ready', ({ calibrated, screenshot }) => {
         lastActiveSlot = slot;
@@ -4461,6 +4985,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (slot.refResetBtn) slot.refResetBtn.onclick = () => engine.newTurn();
       if (slot.autoBtn) slot.autoBtn.onclick = () => { lastActiveSlot = slot; engine.autoCalibrate(); };
       if (slot.fineBtn) slot.fineBtn.onclick = () => { lastActiveSlot = slot; engine.fineAdjustCalibration(); };
+      if (slot.orientBtn) slot.orientBtn.onclick = async () => { lastActiveSlot = slot; const view=slot.container?.closest('.camera-view'); if(view && !view.classList.contains('is-expanded')) $('camera-expand-' + slot.id)?.click(); await engine.pickBoardOrientation(); };
       return engine;
     });
     const engines = active;
@@ -4497,37 +5022,54 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     renderOverlayTuning();
     const allAutoBtn = $('btn-auto-all-cameras');
+    const qPanel = $('cal-quality-panel');
+    const QL = { ok: 'erfolgreich', uncertain: 'Erkennung unsicher', failed: 'fehlgeschlagen' };
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    window.dartlyRenderQuality = (note) => {
+      if (!qPanel) return;
+      const rows = slots.map(s => {
+        const q = s.engine?.lastQuality, cls = !s.enabled ? 'off' : (q ? q.status : (s.engine?.H ? 'ok' : 'none'));
+        const label = !s.enabled ? 'nicht aktiv' : (q ? QL[q.status] : (s.engine?.H ? 'gespeicherte Kalibrierung' : 'noch nicht kalibriert'));
+        const checks = q && q.checks.length ? `<ul>${q.checks.map(c => `<li class="${c.state}"><b>${esc(c.label)}</b> ${esc(c.value)}<small>${esc(c.text)}</small></li>`).join('')}</ul>` : '';
+        const why = q && q.status !== 'ok' && q.reasons.length ? `<p class="why">${q.reasons.map(esc).join('<br>')}</p>` : '';
+        return `<details class="cqp-row ${cls}" ${q && q.status !== 'ok' ? 'open' : ''}><summary><span class="dot"></span><b>${esc(s.name)}</b>: ${label}</summary>${why}${checks}</details>`;
+      }).join('');
+      qPanel.innerHTML = (note ? `<p class="cqp-note">${note}</p>` : '') + rows;
+      slots.forEach(s => { const o = s.engine?.lastQuality?.checks?.find(c => c.id === 'orientation'); if (s.orientBtn) s.orientBtn.classList.toggle('is-hidden', !(o && o.state !== 'ok')); });
+    };
+    slots.forEach(s => s.orientBtn && s.orientBtn.classList.add('is-hidden'));
+    window.dartlyRenderQuality();
     if (allAutoBtn) allAutoBtn.onclick = async () => {
-      const allSlots = activeSlots();
-      const ready = allSlots.filter(s => s.engine && s.engine.media && (s.engine.media.videoWidth || s.engine.media.naturalWidth));
-      if (!ready.length) { alert('Es ist noch kein Kamerabild verfügbar.'); return; }
-      allAutoBtn.disabled = true;
-      const oldText = allAutoBtn.textContent;
-      const failed = [];
-      try {
-        for (let i = 0; i < ready.length; i++) {
-          const s = ready[i];
-          allAutoBtn.textContent = `${s.name}: eigene Kalibrierung ${i + 1}/${ready.length} …`;
-          lastActiveSlot = s;
-          // Jeder Engine-Aufruf schätzt und speichert nur die Matrix dieses Slots.
-          // Fehler einer Ansicht ändern keine der anderen Kamera-Kalibrierungen.
-          try {
-            if (!await s.engine.autoCalibrate()) failed.push(s.name);
-          } catch (err) {
-            console.error(`Kalibrierung ${s.name} fehlgeschlagen:`, err);
-            failed.push(s.name);
-            s.engine.setStatus(`Kalibrierung fehlgeschlagen: ${err?.message || 'unbekannter Fehler'}`);
-          }
-        }
-        const missing = allSlots.filter(s => !ready.includes(s)).map(s => s.name);
-        failed.push(...missing);
-        allAutoBtn.textContent = failed.length
-          ? `Fertig – unsicher/nicht verfügbar: ${failed.join(', ')}`
-          : `✓ ${ready.length} Kameras unabhängig kalibriert`;
-      } finally {
-        allAutoBtn.disabled = false;
-        setTimeout(() => { allAutoBtn.textContent = oldText; }, 7000);
+      const act = activeSlots(), oldText = allAutoBtn.textContent;
+      // 1. Alle aktiven Kameras müssen ein gültiges Bild liefern
+      const noImg = act.filter(s => !(s.engine && s.engine.media && (s.engine.media.videoWidth || s.engine.media.naturalWidth)));
+      if (!act.length || noImg.length) {
+        act.forEach(s => { if (s.engine && noImg.includes(s)) s.engine.lastQuality = { status: 'failed', checks: [], reasons: ['kein gültiges Kamerabild'] }; });
+        window.dartlyRenderQuality(`<b>Nicht gestartet:</b> ${noImg.length ? noImg.map(s => esc(s.name)).join(', ') + ' liefert kein gültiges Bild.' : 'keine Kamera aktiv.'}`); return;
       }
+      allAutoBtn.disabled = true; act.forEach(s => { if (s.engine) s.engine.lastQuality = null; }); window.dartlyRenderQuality('Analyse läuft …');
+      const pending = [];
+      try {
+        // 2.–4. Jede Kamera einzeln analysieren – es wird noch nichts gespeichert
+        for (let i = 0; i < act.length; i++) {
+          const s = act[i]; lastActiveSlot = s; allAutoBtn.textContent = `${s.name}: Analyse ${i + 1}/${act.length} …`;
+          let p; try { p = await s.engine.analyzeAuto(); } catch (err) { console.error(err); p = { ok: false, quality: { status: 'failed', checks: [], reasons: [err?.message || 'unbekannter Fehler'] } }; s.engine.lastQuality = p.quality; }
+          pending.push({ s, p }); window.dartlyRenderQuality('Analyse läuft …');
+        }
+        // 5. Plausibilität über alle Kameras (ungefähr 120° Abstand ist nur ein Zusatzhinweis)
+        const hint = act.length === 3 ? CalibrationQuality.spacingHint(pending.map(x => x.p.quality?.azimuthDeg)) : null;
+        const allOk = pending.every(x => x.p.ok);
+        // 6. Gemeinsam freigeben – nur wenn alle Kameras die Qualitätskriterien erfüllen
+        let note;
+        if (allOk) { pending.forEach(x => x.s.engine.commitAuto(x.p)); note = `<b>✓ ${pending.length} Kameras gemeinsam kalibriert und gespeichert.</b>`; allAutoBtn.textContent = `✓ ${pending.length} Kameras kalibriert`; }
+        else {
+          const bad = pending.filter(x => !x.p.ok).map(x => esc(x.s.name)).join(', ');
+          note = `<b>Nichts gespeichert</b> – nicht freigegeben: ${bad}. Eine vorhandene Kalibrierung bleibt unverändert.`; allAutoBtn.textContent = `Nicht freigegeben: ${pending.filter(x => !x.p.ok).map(x => x.s.name).join(', ')}`;
+          pending.forEach(x => { if (x.s.engine.H) { x.s.engine.showGrid(true); if (!x.s.engine.isScreenshotMode) x.s.engine.beginDetection(); } });
+        }
+        if (hint) note += `<br><small>Kamerawinkel um das Board: ${hint.gaps.map(g => Math.round(g) + '°').join(' / ')} (Soll ≈ 120°)${hint.ok ? '' : ' – weicht deutlich ab, Aufbau/Erkennung prüfen'}</small>`;
+        window.dartlyRenderQuality(note); updateCamStatus();
+      } finally { allAutoBtn.disabled = false; setTimeout(() => { allAutoBtn.textContent = oldText; }, 9000); }
     };
     const sharedStats = engines[0].dartStats; engines.forEach(e => { e.dartStats = sharedStats; });   // alle Kameras sehen dieselben Darts → eine gemeinsame Dartlänge
 
@@ -4837,7 +5379,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     bindEvent('btn-grid', 'click', () => { gridOn = !gridOn; activeSlots().forEach(s => s.engine.showGrid(gridOn)); });
     bindEvent('btn-reset', 'click', () => {
       const target = (lastActiveSlot && lastActiveSlot.enabled) ? lastActiveSlot : slots[0];
-      target.engine.clearCalibration(); target.engine.showGrid(false); updateCamStatus(); target.engine.calibrate();
+      target.engine.clearCalibration(); target.engine.showGrid(false); target.engine.lastQuality = null; updateCamStatus(); target.engine.setStatus('Kalibrierung zurückgesetzt – „Alle 3 Kameras automatisch kalibrieren“ starten'); window.dartlyRenderQuality && window.dartlyRenderQuality();
     });
 
     try {
