@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Dartly Arena – Control Center v1.4</title>
-    <meta name="app-version" content="v1.4">
+    <title>Dartly Arena – Control Center v1.5</title>
+    <meta name="app-version" content="v1.5">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -892,6 +892,9 @@
         .app-ver { margin-left: auto; font-size: .7rem; color: var(--text-gray); }
         .changelog { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: .82rem; line-height: 1.45; color: #cbd5e1; }
         @media (max-width: 700px) { .dart-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .page .btn-camera-screenshot { width: 36px; height: 36px; min-height: 36px !important; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; }
+        .rect-select { margin-left: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(255,255,255,.06); color: inherit; font: inherit; font-size: .85rem; }
+        .rect-select option { color: #111; }
         .tri-body { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
         .cam-ring { width: 170px; height: 170px; flex: none; }
         .tri-info { display: flex; flex-direction: column; gap: 8px; flex: 1 1 260px; }
@@ -984,7 +987,7 @@
                           <div class="cal-inline-panel" id="cal-panel-left"></div>
                           <div class="camera-screenshot-row">
                             <input type="file" id="screenshot-upload-left" accept="image/*" hidden>
-                            <button class="btn-action btn-camera-screenshot" id="btn-screenshot-left" type="button" title="Screenshot für diese Kamera laden">Screenshot für diese Kamera laden</button>
+                            <button class="btn-action btn-camera-screenshot" id="btn-screenshot-left" type="button" title="Screenshot für diese Kamera laden" aria-label="Screenshot für diese Kamera laden"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
                             <span class="camera-screenshot-name" id="screenshot-name-left">Kein Screenshot zugeordnet</span>
                           </div>
                           <div id="cal-status-left" hidden></div>
@@ -1019,7 +1022,7 @@
                           <div class="cal-inline-panel" id="cal-panel-right"></div>
                           <div class="camera-screenshot-row">
                             <input type="file" id="screenshot-upload-right" accept="image/*" hidden>
-                            <button class="btn-action btn-camera-screenshot" id="btn-screenshot-right" type="button" title="Screenshot für diese Kamera laden">Screenshot für diese Kamera laden</button>
+                            <button class="btn-action btn-camera-screenshot" id="btn-screenshot-right" type="button" title="Screenshot für diese Kamera laden" aria-label="Screenshot für diese Kamera laden"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
                             <span class="camera-screenshot-name" id="screenshot-name-right">Kein Screenshot zugeordnet</span>
                           </div>
                           <div id="cal-status-right" hidden></div>
@@ -1054,7 +1057,7 @@
                           <div class="cal-inline-panel" id="cal-panel-third"></div>
                           <div class="camera-screenshot-row">
                             <input type="file" id="screenshot-upload-third" accept="image/*" hidden>
-                            <button class="btn-action btn-camera-screenshot" id="btn-screenshot-third" type="button" title="Screenshot für diese Kamera laden">Screenshot für diese Kamera laden</button>
+                            <button class="btn-action btn-camera-screenshot" id="btn-screenshot-third" type="button" title="Screenshot für diese Kamera laden" aria-label="Screenshot für diese Kamera laden"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
                             <span class="camera-screenshot-name" id="screenshot-name-third">Kein Screenshot zugeordnet</span>
                           </div>
                           <div id="cal-status-third" hidden></div>
@@ -1073,9 +1076,9 @@
               <div class="toolbar-group">
                 <label class="cam-toggle-label"><input type="checkbox" id="rect-spider" checked><span>Spinne einblenden</span></label>
                 <label class="cam-toggle-label"><input type="checkbox" id="rect-dots" checked><span>Treffer einblenden</span></label>
-                <label class="cam-toggle-label"><input type="checkbox" id="rect-numbers" checked><span>Zahlenring</span></label>
+                <label class="cam-toggle-label" for="rect-ring"><span>Zahlenring</span><select id="rect-ring" class="rect-select"><option value="virtual">Virtuell</option><option value="real">Real (Kamerabild)</option><option value="off">Aus</option></select></label>
               </div>
-              <span class="opt-note">Jede Kamera wird über ihre Kalibrierung so entzerrt, als würdest du senkrecht (90°) von oben auf das Board schauen. Es ist nur das Board sichtbar, alles drumherum ist schwarz. Der Zahlenring ist virtuell, die Ziffern zeigen mit dem Kopf nach außen. Die 20 liegt oben.</span>
+              <span class="opt-note">Jede Kamera wird über ihre Kalibrierung so entzerrt, als würdest du senkrecht (90°) von oben auf das Board schauen. Zahlenring „Virtuell“: nur das Board, alles drumherum schwarz, Ziffern eingezeichnet (Kopf nach außen). „Real“: das echte Kamerabild mit dem echten Zahlenring. Die 20 liegt oben.</span>
             </div>
             <div class="rect-grid">
               <figure class="rect-card"><figcaption><b>Kamera 1</b><span id="rect-state-left">…</span></figcaption><canvas id="rect-canvas-left" width="400" height="400"></canvas></figure>
@@ -1206,7 +1209,7 @@
                     </div>
             </div>
             <div class="panel">
-              <div class="panel-head"><h3>Version &amp; Änderungen</h3><p>Aktuell: <b id="app-version-big"></b>. Die Seite lädt sich beim Öffnen selbst neu, wenn auf dem Server eine neuere Version liegt.</p></div>
+              <div class="panel-head"><h3>Version &amp; Änderungen</h3><p>Aktuell: <b id="app-version-big"></b>. Beim Öffnen räumt die Seite alte Cache-Reste auf und lädt sich komplett neu, sobald eine neuere Version vorliegt. Kalibrierungen und Datensatz bleiben dabei erhalten.</p></div>
               <ol class="changelog" id="changelog-list"></ol>
               <div class="action-row"><button class="btn-action" id="btn-force-reload" type="button">Jetzt neu laden (Cache leeren)</button></div>
             </div>
@@ -1218,8 +1221,9 @@
     <!-- SCRIPT CONTAINER -->
     <script>
 /* ===== Dartly Arena – Version & Cache-Update ===== */
-const APP_VERSION = 'v1.4';
+const APP_VERSION = 'v1.5';
 const CHANGELOG = [
+  ['v1.5', 'Zahlenring in der entzerrten Ansicht wählbar (virtuell, real oder aus), kleiner Kamera-Button statt „Screenshot laden“ auf der Kameraseite, Cache wird bei neuer Version komplett geleert und die Seite neu geladen'],
   ['v1.4', 'Zahlenring radial um das Board, Entzerrung zeigt nur das Board (Rest schwarz), feste 3-Dart-Anzeige, roter Einschlagpunkt im virtuellen Board, 120°-Kamerawinkel korrigiert, automatische Cache-Aktualisierung'],
   ['v1.3', 'Roter Punkt mit Koordinate im Trefferbild, Seite „Entzerrt“ (Draufsicht aller Kameras)'],
   ['v1.2', 'Triangulation aller Kameras als einzige Erkennung, Kamera-Ring mit 120°-Idealpositionen'],
@@ -1231,22 +1235,37 @@ const CHANGELOG = [
   if (ver) ver.textContent = APP_VERSION; if (big) big.textContent = APP_VERSION;
   if (list) list.innerHTML = CHANGELOG.map(c => '<li><b>' + c[0] + '</b> ' + c[1] + '</li>').join('');
   console.info('[Dartly Arena] ' + APP_VERSION);
+  const web = /^https?:$/.test(location.protocol);
   const clean = () => location.href.split('#')[0].replace(/([?&])(v|nc)=[^&]*&?/g, '$1').replace(/[?&]$/, '');
+  // Service-Worker und Cache-Speicher löschen (Kalibrierungen/Datensatz liegen in localStorage/IndexedDB und bleiben erhalten)
   const clearCaches = () => Promise.all([
     (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) ? navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))) : null,
     window.caches ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))) : null
   ]).catch(() => {});
-  const reloadFresh = v => { const u = clean(); location.replace(u + (u.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(v) + '-' + Date.now()); };
-  const btn = document.getElementById('btn-force-reload'); if (btn) btn.onclick = () => clearCaches().then(() => reloadFresh(APP_VERSION));
+  // Erzwingt eine frische Kopie vom Server und überschreibt damit den alten HTTP-Cache-Eintrag dieser Adresse
+  const refreshHttpCache = () => web ? fetch(clean(), { cache: 'reload' }).catch(() => {}) : Promise.resolve();
+  const hardReload = v => clearCaches().then(refreshHttpCache).then(() => {
+    const u = clean(); location.replace(u + (u.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(v) + '-' + Date.now());
+  });
+  const btn = document.getElementById('btn-force-reload'); if (btn) btn.onclick = () => hardReload(APP_VERSION);
   try {
+    // 1) Neue Version läuft zum ersten Mal in diesem Browser: alten Cache löschen und einmal komplett neu laden
+    const prev = localStorage.getItem('dartly_app_ver');
+    if (prev !== APP_VERSION) {
+      localStorage.setItem('dartly_app_ver', APP_VERSION);
+      const k = 'dartly_upgrade_' + APP_VERSION;
+      if (web && !sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); hardReload(APP_VERSION); return; }
+    }
     clearCaches();
-    if (!/^https?:$/.test(location.protocol)) return;      // lokale Datei: keine Server-Prüfung möglich
+    if (/[?&](v|nc)=/.test(location.search)) { try { history.replaceState(null, '', clean()); } catch (_) {} }
+    if (!web) return;       // lokale Datei: keine Server-Prüfung möglich
+    // 2) Server fragt nach, ob eine neuere Version liegt (an einem eventuell veralteten Cache vorbei)
     const u = clean();
     fetch(u + (u.includes('?') ? '&' : '?') + 'nc=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(txt => {
       const m = txt.match(/const APP_VERSION = '([^']+)'/);
       if (!m || m[1] === APP_VERSION) return;
       const key = 'dartly_upd_' + m[1]; if (sessionStorage.getItem(key)) return;   // Schutz vor Endlosschleife
-      sessionStorage.setItem(key, '1'); reloadFresh(m[1]);
+      sessionStorage.setItem(key, '1'); hardReload(m[1]);
     }).catch(() => {});
   } catch (_) {}
 })();
@@ -5161,16 +5180,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // ── Entzerrte Draufsicht: Homographie + Linsenentzerrung jeder Kamera → Blick 90° senkrecht auf das Board ──
     const RECT = { x0: -20, span: 240, n: 400 };   // Ausschnitt in Board-Einheiten (Boardmitte = 100/100)
-    const rectOpt = { spider: true, dots: true, numbers: true, last: 0 }, rectMaps = {}, rectWarned = {};
+    const rectOpt = { spider: true, dots: true, ring: 'virtual', last: 0 }, rectMaps = {}, rectWarned = {};
     const rectSrc = document.createElement('canvas'), rectSrcCtx = rectSrc.getContext('2d', { willReadFrequently: true });
     bindEvent('rect-spider', 'change', ev => { rectOpt.spider = ev.target.checked; });
     bindEvent('rect-dots', 'change', ev => { rectOpt.dots = ev.target.checked; });
-    bindEvent('rect-numbers', 'change', ev => { rectOpt.numbers = ev.target.checked; });
-    const rectMask = (() => {   // 1 = innerhalb des Boards (Rest wird schwarz)
-      const N = RECT.n, m = new Uint8Array(N * N), lim = (BOARD.rOuter + 1.2) ** 2;
+    try { const sv = localStorage.getItem('dartly_rect_ring'); if (sv === 'virtual' || sv === 'real' || sv === 'off') { rectOpt.ring = sv; $('rect-ring').value = sv; } } catch (_) {}
+    bindEvent('rect-ring', 'change', ev => { rectOpt.ring = ev.target.value; try { localStorage.setItem('dartly_rect_ring', rectOpt.ring); } catch (_) {} });
+    const makeRectMask = radius => {   // 1 = sichtbar, 0 = schwarz
+      const N = RECT.n, m = new Uint8Array(N * N), lim = radius * radius;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const dx = RECT.x0 + (i + .5) / N * RECT.span - BOARD.cx, dy = RECT.x0 + (j + .5) / N * RECT.span - BOARD.cy; m[j * N + i] = dx * dx + dy * dy <= lim ? 1 : 0; }
       return m;
-    })();
+    };
+    const rectMaskBoard = makeRectMask(BOARD.rOuter + 1.2), rectMaskReal = makeRectMask(119);   // 119 Einheiten ≈ äußerer Rand des echten Zahlenrings
     function rectMap(engine, sw, sh, id) {
       const cs = engine.camSize, key = engine.Hinv.flat().join(',') + `|${engine.k1}|${cs.w}x${cs.h}|${sw}x${sh}`;
       const old = rectMaps[id]; if (old && old.key === key) return old;
@@ -5201,7 +5222,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (rectSrc.width !== m.bw || rectSrc.height !== m.bh) { rectSrc.width = m.bw; rectSrc.height = m.bh; }
       let src;
       try { rectSrcCtx.drawImage(media, m.bx, m.by, m.bw, m.bh, 0, 0, m.bw, m.bh); src = rectSrcCtx.getImageData(0, 0, m.bw, m.bh).data; } catch (_) { return blank('Bild nicht lesbar'); }
-      const img = ctx.createImageData(N, N), out = img.data, bw = m.bw, bh = m.bh;
+      const img = ctx.createImageData(N, N), out = img.data, bw = m.bw, bh = m.bh, rectMask = rectOpt.ring === 'real' ? rectMaskReal : rectMaskBoard;
       for (let k = 0, o = 0; k < N * N; k++, o += 4) {
         const x = m.mx[k] - m.bx, y = m.my[k] - m.by;
         if (!rectMask[k] || !(x >= 0 && y >= 0 && x < bw - 1 && y < bh - 1)) { out[o] = 0; out[o + 1] = 0; out[o + 2] = 0; out[o + 3] = 255; continue; }
@@ -5221,7 +5242,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         for (let k = 0; k < 20; k++) { const a = (k * 18 + 9) * Math.PI / 180, sn = Math.sin(a), cs = Math.cos(a); ctx.beginPath(); ctx.moveTo(c + sn * R.singleBull * s, c - cs * R.singleBull * s); ctx.lineTo(c + sn * R.doubleOuter * s, c - cs * R.doubleOuter * s); stroke(1.2); }
         ctx.restore();
       }
-      if (rectOpt.numbers) {   // virtueller Zahlenring: Ziffern radial, Kopf zeigt vom Bull weg (wie beim echten Zahlenring)
+      if (rectOpt.ring === 'virtual') {   // virtueller Zahlenring: Ziffern radial, Kopf zeigt vom Bull weg (wie beim echten Zahlenring)
         ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#f1f5f9';
         ctx.font = `700 ${Math.round(N * 0.052)}px Rajdhani, Inter, sans-serif`;
         const rr = (BOARD.rOuter + 15) * s;
