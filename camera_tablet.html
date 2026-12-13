@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Dartly Arena - Kamera Empfänger & Video-Analyse</title>
+    <title>Dartly Arena – Control Center</title>
     <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- QR Code Generator Bibliothek -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -399,16 +399,6 @@
         .cqp-row ul { list-style:none; margin:6px 0 2px; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:4px 12px; }
         .cqp-row li { border-left:3px solid #6b7688; padding-left:7px; } .cqp-row li.ok { border-color:#00ff88; } .cqp-row li.warn { border-color:#ffc233; } .cqp-row li.fail { border-color:#ff5d5d; }
         .cqp-row li small { display:block; color:#9fb0c6; }
-        .overlay-tuning { position:relative; z-index:2; color:#dbe5f3; font-size:.76rem; }
-        .overlay-tuning summary { cursor:pointer; padding:7px 10px; border:1px solid rgba(0,255,136,.3); border-radius:8px; background:rgba(0,255,136,.07); font-weight:600; }
-        .overlay-tuning[open] { flex:1 1 100%; display:grid; grid-template-columns:repeat(3,minmax(150px,1fr)) auto; gap:10px; align-items:center; padding:8px 10px; border:1px solid var(--glass-border); border-radius:9px; background:rgba(8,12,20,.96); }
-        .overlay-tuning[open] summary { grid-column:1/-1; }
-        .overlay-slider { display:grid; grid-template-columns:auto auto; gap:4px 8px; align-items:center; }
-        .overlay-slider input, .overlay-slider select { grid-column:1/-1; width:100%; accent-color:var(--accent); }
-        .overlay-slider select { background:#101522; color:#fff; border:1px solid var(--glass-border); border-radius:6px; padding:5px; }
-        .overlay-slider output { justify-self:end; color:var(--accent); font-variant-numeric:tabular-nums; }
-        .overlay-reset { background:rgba(255,255,255,.07); border:1px solid var(--glass-border); color:#fff; border-radius:7px; padding:7px 10px; cursor:pointer; }
-        @media(max-width:700px) { .overlay-tuning[open] { grid-template-columns:1fr 1fr; } .overlay-tuning[open] summary { grid-column:1/-1; } }
         .camera-view.is-calibrating { position: fixed; inset: 10px; z-index: 60; padding: 10px; background: #0b0e19; border-radius: 14px; border-color: rgba(0, 255, 136, .5); box-shadow: 0 20px 60px rgba(0, 0, 0, .7); }
         .camera-view.is-calibrating .camera-active-body { gap: 8px; }
         /* Großansicht für die optische Kontrolle und Feinjustierung je Kamera */
@@ -814,28 +804,96 @@
             .live-board-preview { display: none; }
             .dual-camera-grid { grid-template-columns: 1fr; }
         }
+
+        /* =====================================================================
+           UI v2 – Seitenstruktur (Kameras · Trefferbild · Datensatz · Verbindung · Analyse)
+           ===================================================================== */
+        .workspace { padding: 14px 20px 0; gap: 12px; }
+        .workspace-top h2 { font-size: 1.55rem; }
+        .workspace-sub { margin: 3px 0 0; color: var(--text-gray); font-size: .82rem; line-height: 1.4; }
+        .screen-panel.active { overflow-y: auto; overflow-x: hidden; padding: 2px 6px 32px 0; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
+
+        .page { width: 100%; max-width: 1500px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+        .page.narrow { max-width: 920px; }
+        .page .hub-card { flex: none; min-height: 0; overflow: visible; }
+
+        .panel { background: var(--card-bg); border: 1px solid var(--glass-border); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+        .panel-head h3 { font: 700 1.25rem Rajdhani, sans-serif; letter-spacing: .02em; line-height: 1.15; }
+        .panel-head p { margin: 4px 0 0; color: var(--text-gray); font-size: .82rem; line-height: 1.5; max-width: 72ch; }
+        .page-hint { color: var(--text-gray); font-size: .82rem; line-height: 1.5; max-width: 80ch; margin-top: -6px; }
+
+        .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 12px 16px; border: 1px solid var(--glass-border); border-radius: 12px; background: rgba(255,255,255,.035); }
+        .toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .toolbar-group.push { margin-left: auto; }
+        .toolbar .btn-cal-auto { min-width: 0; padding: 10px 18px; font-size: .9rem; }
+        .toolbar .status-info { display: inline-flex; align-items: center; gap: 8px; font-size: .8rem; color: #cbd5e1; }
+
+        .opt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 12px 0; border-top: 1px solid var(--glass-border); }
+        .opt-row:first-of-type { border-top: 0; padding-top: 2px; }
+        .opt-row .cam-toggle-label { font-size: .9rem; min-width: 260px; }
+        .opt-row .opt-note { color: var(--text-gray); font-size: .8rem; line-height: 1.45; flex: 1 1 260px; }
+        .action-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+        .page .btn-action, .page .btn-cal-manual, .page .btn-cal-orient, .page .btn-reset-camera { min-height: 40px; font-size: .82rem; }
+        .page .btn-action { padding: 8px 16px; }
+        .btn-primary { background: rgba(0,255,136,.16); border-color: rgba(0,255,136,.5); color: #eafff5; }
+        .btn-primary:hover { background: rgba(0,255,136,.26); }
+        .btn-info { background: rgba(0,150,255,.18); border-color: rgba(0,150,255,.45); }
+        .btn-warm { background: rgba(255,170,0,.14); border-color: rgba(255,170,0,.45); }
+        .page :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+        /* Kameras: drei gleich breite Karten, die Seite scrollt */
+        .page .dual-camera-grid { flex: none; overflow: visible; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start; gap: 14px; }
+        .camera-view:not(.is-calibrating):not(.is-expanded) { padding: 12px; }
+        .camera-view:not(.is-calibrating):not(.is-expanded) .camera-active-body { flex: none; overflow: visible; gap: 10px; }
+        .camera-view:not(.is-calibrating):not(.is-expanded) .camera-stage { flex: none; display: block; }
+        .camera-view:not(.is-calibrating):not(.is-expanded) .camera-stage > .camera-wrapper { flex: none; height: auto; aspect-ratio: 4 / 3; }
+        .camera-view .camera-view-head { font-size: .95rem; }
+        .camera-view .camera-view-head .cam-state { font-size: .72rem; max-width: 150px; }
+        .camera-empty-placeholder { flex: none; min-height: 260px; }
+        .cal-control-card { padding: 10px; gap: 8px; }
+        .cal-source-row select { font-size: .8rem; padding: 7px 9px; min-height: 36px; }
+        .cal-action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .cal-action-row .btn-cal-auto { grid-column: 1 / -1; }
+        .cal-action-row .btn-reset-camera { grid-column: 1 / -1; }
+        .camera-screenshot-row { flex-wrap: wrap; }
+
+        /* Trefferbild */
+        .page .results-layout { flex: none; overflow: visible; grid-template-columns: minmax(300px, .9fr) minmax(320px, 1.1fr); align-items: start; }
+        .page .board-card, .page .throws-card { overflow: visible; }
+        .page .board-stage { width: min(100%, 460px); }
+        .page .turn-hud { flex-shrink: 0; }
+
+        /* Datensatz */
+        .ds-hero { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+        .ds-hero .ds-badge { font: 700 2.1rem Rajdhani, sans-serif; padding: 4px 16px; border-radius: 12px; }
+
+        /* Verbindung / Analyse */
+        .page .dual-pair-grid { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; margin-top: 0; }
+        .page .pair-card { padding: 14px; gap: 8px 14px; }
+        .page .ref-grid { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; margin-top: 0; }
+        .page .ref-box { padding: 12px; gap: 6px; }
+        .page .video-controls { margin: 0; }
+
+        @media (max-width: 980px) { .page .results-layout { grid-template-columns: 1fr; } .workspace { padding: 12px 12px 0; } }
+        @media (max-width: 700px) { .toolbar-group.push { margin-left: 0; } .panel { padding: 14px; } }
     </style>
 </head>
 <body>
 
     <div class="app-shell">
       <div class="nav-scrim" id="nav-scrim"></div>
+
+      <!-- ===================== NAVIGATION ===================== -->
       <aside class="app-sidebar" id="app-sidebar" aria-label="Hauptnavigation"><div class="sidebar-inner">
         <div class="sidebar-brand"><span class="brand-mark">D</span><div><strong>DARTLY</strong><small>ARENA CONTROL</small></div></div>
-        <div class="sidebar-caption">WORKSPACE</div>
-        <button class="side-link active" data-screen="setup-screen"><span>◫</span><b>Live &amp; Setup</b><small>01</small></button>
-        <div class="sidebar-subgroup">
-          <button class="side-sub-link active" data-screen="setup-screen" data-scroll="dual-camera-grid">Kamera &amp; Stream</button>
-          <button class="side-sub-link" data-screen="setup-screen" data-scroll="ref-grid">Referenzbilder</button>
-          <button class="side-sub-link" data-screen="setup-screen" data-scroll="video-controls-bar">Video-Analyse</button>
-          <button class="side-sub-link" data-screen="setup-screen" data-scroll="turn-hud">Spielsteuerung</button>
-        </div>
-        <button class="side-link" data-screen="board-screen"><span>◎</span><b>Trefferbild</b><small>02</small></button>
-        <div class="sidebar-subgroup">
-          <button class="side-sub-link" data-screen="board-screen" data-scroll="dartboard-svg">Dartboard</button>
-          <button class="side-sub-link" data-screen="board-screen" data-scroll="throw-list">Wurfverlauf</button>
-          <button class="side-sub-link" data-screen="board-screen" data-scroll="throw-total">Punktestand</button>
-        </div>
+        <nav aria-label="Seiten">
+          <button class="side-link active" data-screen="cameras-screen" aria-current="page"><span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span><b>Kameras</b></button>
+          <button class="side-link" data-screen="board-screen"><span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg></span><b>Trefferbild</b></button>
+          <button class="side-link" data-screen="dataset-screen"><span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span><b>Datensatz</b></button>
+          <button class="side-link" data-screen="connect-screen"><span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h.01M21 17v4h-4"/></svg></span><b>Verbindung</b></button>
+          <button class="side-link" data-screen="tools-screen"><span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg></span><b>Analyse</b></button>
+        </nav>
         <div class="sidebar-bottom"><span class="live-dot"></span><span>Lokale Analyse</span></div>
       </div></aside>
 
@@ -843,95 +901,28 @@
         <div class="workspace-top">
             <div class="top-left">
               <button class="nav-toggle" id="nav-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" aria-label="Seitenleiste ein- oder ausfahren"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><rect class="nav-pane" x="3" y="4" width="6" height="16" rx="2"/></svg></button>
-              <div><span class="eyebrow">DARTLY ARENA / CONTROL CENTER</span><h2 id="screen-title">Live &amp; Setup</h2></div>
+              <div><h2 id="screen-title">Kameras &amp; Kalibrierung</h2><p class="workspace-sub" id="screen-sub">Drei Kameras ausrichten und kalibrieren.</p></div>
             </div>
-            <div class="workspace-chip"><i></i> Analyse bereit</div>
         </div>
 
-        <section class="screen-panel active" id="setup-screen">
-          <div class="content-container">
-            <div class="hub-card">
-              
-              <!-- OBERE LEISTE: Kamera-Modi & Einklappbare QR-Codes/Referenzen -->
-              <div class="top-controls-strip">
-                <div class="cam-mode-bar">
-                    <div class="cam-mode-toggles">
-                      <label class="cam-toggle-label" for="toggle-second-cam">
-                          <input type="checkbox" id="toggle-second-cam" checked>
-                          <span>Kamera 2 aktivieren</span>
-                      </label>
-                      <label class="cam-toggle-label" for="toggle-third-cam">
-                          <input type="checkbox" id="toggle-third-cam" checked>
-                          <span>Kamera 3 aktivieren</span>
-                      </label>
-                    </div>
-                    <span class="cam-mode-hint" id="cam-mode-hint">1-Kamera-Modus aktiv</span>
-                </div>
-
-                <div class="collapsible-bar">
-                  <details class="advanced-options">
-                    <summary>Kamera-Verbindung &amp; QR-Codes</summary>
-                    <div class="dual-pair-grid single-cam" id="dual-pair-grid">
-                        <div class="pair-card"><div><div class="pair-label" id="pair-label-left">KAMERA 1 · PAIRING-CODE</div><div class="pair-code" id="pairing-code-left">------</div><div class="cam-state" id="pair-status-left">Warte auf Handy</div></div><div class="pair-qr" id="qrcode-left"></div><button class="btn-action" id="btn-new-code-left" type="button">Neuer Code</button></div>
-                        <div class="pair-card right" id="pair-card-right" hidden><div><div class="pair-label">KAMERA 2 · PAIRING-CODE</div><div class="pair-code" id="pairing-code-right">------</div><div class="cam-state" id="pair-status-right">Warte auf rechtes Handy</div></div><div class="pair-qr" id="qrcode-right"></div><button class="btn-action" id="btn-new-code-right" type="button">Neuer Code 2</button></div>
-                        <div class="pair-card" id="pair-card-third" hidden><div><div class="pair-label">KAMERA 3 · PAIRING-CODE</div><div class="pair-code" id="pairing-code-third">------</div><div class="cam-state" id="pair-status-third">Warte auf drittes Gerät</div></div><div class="pair-qr" id="qrcode-third"></div><button class="btn-action" id="btn-new-code-third" type="button">Neuer Code 3</button></div>
-                    </div>
-                  </details>
-
-                  <details class="advanced-options">
-                    <summary>Referenzbilder</summary>
-                    <div class="ref-grid single-cam" id="ref-grid">
-                        <div class="ref-box" id="ref-box-left">
-                            <div class="ref-box-top"><span class="ref-cam-name" id="ref-cam-name-left">KAMERA 1</span><button class="ref-btn-mini" id="btn-ref-reset-left" type="button">Als leer setzen</button></div>
-                            <div class="ref-status-text" id="ref-text-left">Kein Referenzbild aktiv</div>
-                            <div class="ref-meta-text" id="ref-meta-left">Warte auf Kamerabild &amp; Kalibrierung</div>
-                        </div>
-                        <div class="ref-box" id="ref-box-right" hidden>
-                            <div class="ref-box-top"><span class="ref-cam-name">KAMERA 2</span><button class="ref-btn-mini" id="btn-ref-reset-right" type="button">Als leer setzen</button></div>
-                            <div class="ref-status-text" id="ref-text-right">Kein Referenzbild aktiv</div>
-                            <div class="ref-meta-text" id="ref-meta-right">Warte auf Kamerabild &amp; Kalibrierung</div>
-                        </div>
-                        <div class="ref-box" id="ref-box-third" hidden>
-                            <div class="ref-box-top"><span class="ref-cam-name">KAMERA 3</span><button class="ref-btn-mini" id="btn-ref-reset-third" type="button">Als leer setzen</button></div>
-                            <div class="ref-status-text" id="ref-text-third">Kein Referenzbild aktiv</div>
-                            <div class="ref-meta-text" id="ref-meta-third">Warte auf Kamerabild &amp; Kalibrierung</div>
-                        </div>
-                    </div>
-                  </details>
-
-                  <details class="advanced-options">
-                    <summary>Optionen &amp; Datensatz</summary>
-                    <div class="yolo-box">
-                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                          <button class="btn-action" id="btn-grid" type="button">Raster ein/aus</button>
-                          <button class="btn-action" id="ds-export" type="button">ZIP Export</button>
-                          <button class="btn-action" id="ds-clear" type="button">Datensatz leeren</button>
-                          <span class="ref-meta-text" id="ds-count" style="align-self:center;">Datensatz: 0 Bilder</span>
-                        </div>
-                        <label class="cam-toggle-label"><input type="checkbox" id="fuse-cams"> Kameras zusammenführen (gleicher Dart aus 2 Kameras wird gemittelt)</label>
-                        <label class="cam-toggle-label"><input type="checkbox" id="hires-cam"> Beim Öffnen der Kamera 1280×720 anfordern (Standard an – nötigenfalls automatische Rückstufung; ändert keine Belichtung/Farben)</label>
-                    </div>
-                  </details>
-                </div>
+        <!-- ===================== SEITE 1: KAMERAS & KALIBRIERUNG ===================== -->
+        <section class="screen-panel active" id="cameras-screen">
+          <div class="page">
+            <div class="toolbar">
+              <div class="toolbar-group">
+                <button class="btn-cal-auto" id="btn-auto-all-cameras" type="button">✦ Alle 3 Kameras automatisch kalibrieren</button>
+                <button class="btn-action btn-danger" id="btn-reset" type="button">Alle Kalibrierungen zurücksetzen</button>
               </div>
-
-              <!-- HAUPTBEREICH: Festes 3-Spalten-Kamera-Grid + Live-Board -->
-              <div class="live-analysis-layout">
-                <div class="live-camera-column">
-                  <div class="three-cam-calibration-toolbar">
-                    <button class="btn-cal-auto" id="btn-auto-all-cameras" type="button">✦ Alle 3 Kameras automatisch kalibrieren</button>
-                    <span>Jede Kamera wird einzeln erkannt (eigene Perspektive, eigene 20er-Richtung). Gespeichert wird nur, wenn alle drei die Qualitätsprüfung bestehen.</span>
-                    <div id="cal-quality-panel" class="cal-quality-panel" aria-live="polite"></div>
-                    <details class="overlay-tuning" id="overlay-tuning">
-                      <summary>Spinnen-Overlay feinjustieren</summary>
-                      <label class="overlay-slider"><span>Transparenz</span><output id="overlay-opacity-value">92%</output><input id="overlay-opacity" type="range" min="10" max="100" step="1" value="92" aria-label="Transparenz der Spinnen-Grafik"></label>
-                      <label class="overlay-slider"><span>Kamera für Position</span><select id="overlay-camera-select" aria-label="Kamera für Positionskorrektur"><option value="0">Kamera 1</option><option value="1">Kamera 2</option><option value="2">Kamera 3</option></select></label>
-                      <label class="overlay-slider"><span>Position X (Modell-px)</span><output id="overlay-x-value">0.0</output><input id="overlay-x" type="range" min="-8" max="8" step="0.1" value="0" aria-label="Horizontale Position der Spinnen-Grafik"></label>
-                      <label class="overlay-slider"><span>Position Y (Modell-px)</span><output id="overlay-y-value">0.0</output><input id="overlay-y" type="range" min="-8" max="8" step="0.1" value="0" aria-label="Vertikale Position der Spinnen-Grafik"></label>
-                      <button class="overlay-reset" id="overlay-reset" type="button">Position dieser Kamera zurücksetzen</button>
-                    </details>
-                  </div>
-                  <div class="dual-camera-grid" id="dual-camera-grid">
+              <div class="toolbar-group">
+                <label class="cam-toggle-label" for="toggle-second-cam"><input type="checkbox" id="toggle-second-cam" checked><span>Kamera 2</span></label>
+                <label class="cam-toggle-label" for="toggle-third-cam"><input type="checkbox" id="toggle-third-cam" checked><span>Kamera 3</span></label>
+                <span class="cam-mode-hint" id="cam-mode-hint">1-Kamera-Modus aktiv</span>
+              </div>
+              <div class="toolbar-group push status-info"><div class="status-indicator" id="status-dot"></div><span id="calibration-status">Initialisiere...</span></div>
+            </div>
+            <p class="page-hint">Jede Kamera wird einzeln erkannt (eigene Perspektive, eigene 20er-Richtung). Gespeichert wird nur, wenn alle aktiven Kameras die Qualitätsprüfung bestehen.</p>
+            <div id="cal-quality-panel" class="cal-quality-panel" aria-live="polite"></div>
+            <div class="dual-camera-grid" id="dual-camera-grid">
                     
                     <!-- KAMERA 1 (Immer aktiv) -->
                     <section class="camera-view left" aria-label="Kamera 1">
@@ -1033,83 +1024,125 @@
                     </section>
 
                   </div>
-                </div>
+          </div>
+        </section>
 
-                <!-- LIVE TREFFERBILD -->
-                <aside class="live-board-preview">
-                  <div class="board-heading"><div><span class="eyebrow">LIVE MATCH</span><h3>Trefferbild</h3></div><span class="board-live"><i></i> LIVE</span></div>
-                  <div class="board-stage compact-board-stage"><svg id="setup-dartboard-svg" viewBox="0 0 220 220" role="img" aria-label="Live-Dartboard mit Dart-Treffern"></svg></div>
-                  <div class="preview-hitline">
-                    <span>Letzter Treffer</span>
-                    <strong id="setup-last-hit">Noch kein Treffer</strong>
-                    <small class="zone-tag" id="setup-last-zone">Bereit</small>
-                    <b id="setup-last-score">—</b>
-                  </div>
-                  <button class="preview-link" type="button" data-screen="board-screen">Statistik &amp; Wurfübersicht →</button>
-                </aside>
-              </div>
-
-              <!-- UNTERE STEUERUNG: Video-Leiste, Status-Buttons & Spielsteuerung (immer im Viewport) -->
-              <div class="bottom-controls-stack">
-                <div hidden>
-                    <input type="file" id="video-upload-input" accept="video/*" style="display: none;">
-                    <input type="file" id="image-upload-input" accept="image/*" style="display: none;">
-                </div>
-
-                <div class="video-controls" id="video-controls-bar" style="display: none;">
-                    <button class="btn-action" id="vid-play-btn"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Pause</button>
-                    <input type="range" id="vid-seek" value="0" min="0" max="100" step="0.1">
-                    <span id="vid-time" style="font-size: 0.78rem; font-variant-numeric: tabular-nums;">0:00 / 0:00</span>
-                    <button class="btn-action" id="vid-screenshot-btn" style="background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.3);"><svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Frame speichern</button>
-                </div>
-
-                <div class="status-panel">
-                    <div class="status-info">
-                        <div class="status-indicator" id="status-dot"></div>
-                        <span id="calibration-status">Initialisiere...</span>
-                    </div>
-                    <div class="btn-group">
-                        <button class="btn-action" id="btn-upload-vid" style="background: rgba(0,150,255,0.2); border-color: rgba(0,150,255,0.4);"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>Video analysieren</button>
-                        <button class="btn-action" id="btn-upload-img" style="background: rgba(255,170,0,0.15); border-color: rgba(255,170,0,0.45);"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>Screenshot laden</button>
-                        <button class="btn-action" id="btn-live" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>Live-Ansicht</button>
-                        <button class="btn-action btn-danger" id="btn-reset">Kalibrierung zurücksetzen</button>
-                    </div>
-                </div>
-
-                <div class="turn-hud" id="turn-hud">
+        <!-- ===================== SEITE 2: TREFFERBILD ===================== -->
+        <section class="screen-panel" id="board-screen">
+          <div class="page">
+            <div class="turn-hud" id="turn-hud">
                     <span class="pips" id="turn-pips"></span>
                     <span class="turn-countdown" id="turn-text" aria-live="polite">Bereit – Darts werfen</span>
                     <div class="pause-countdown" id="pause-countdown" hidden><strong id="pause-seconds">10</strong><span>Sek. Dartpause</span><i aria-hidden="true"></i></div>
                     <button class="btn-action turn-pause-skip" id="turn-pause-skip" type="button" hidden>Pause vorzeitig beenden</button>
                 </div>
-                <div class="system-bar" id="system-bar">
-                    <label class="cam-toggle-label"><input type="checkbox" id="tri-cams"> Kamerasystem: Triangulation</label>
-                    <span class="ref-meta-text" id="tri-status">Aus – jede Kamera zählt einzeln</span>
-                    <span class="sys-sep"></span>
-                    <span class="ds-badge" id="ds-count-main">0 Bilder im Datensatz</span>
-                    <label class="cam-toggle-label"><input type="checkbox" id="ds-auto" checked> Auto-Speichern nach 3 Darts</label>
-                    <button class="btn-action" id="ds-export-main" type="button">ZIP laden</button>
-                    <span class="ds-flash" id="ds-flash" aria-live="polite"></span>
-                </div>
+            <div class="results-layout">
+              <div class="hub-card board-card">
+                <div class="board-heading"><h3>Dartboard</h3><span class="board-live"><i></i> LIVE</span></div>
+                <div class="board-stage"><svg id="dartboard-svg" viewBox="0 0 220 220" role="img" aria-label="Dartboard mit markierten Treffern"></svg></div>
+                <div class="board-legend"><span><i class="legend-hit"></i> Trefferfeld</span><span><i class="legend-point"></i> Einschlagpunkt</span></div>
+                <div class="last-hit-panel"><div><small>Letzter Treffer</small><strong id="board-last-hit">Noch kein Treffer</strong></div><strong class="last-hit-score" id="board-last-score">—</strong></div>
               </div>
-
+              <div class="hub-card throws-card">
+                <div class="throws-header"><h3>Erkannte Würfe</h3><span class="throw-count" id="board-throw-count">0 Würfe</span></div>
+                <div id="throw-list"></div>
+                <div class="throw-row throw-total-row"><span>Gesamtsumme</span><span id="throw-total">0</span></div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h3>Erkennung</h3><p>Legt fest, wie die Treffer der Kameras zu einem Einschlagpunkt zusammengeführt werden.</p></div>
+              <div class="opt-row">
+                <label class="cam-toggle-label"><input type="checkbox" id="tri-cams"><span>Triangulation</span></label>
+                <span class="opt-note" id="tri-status">Aus – jede Kamera zählt einzeln</span>
+              </div>
+              <div class="opt-row">
+                <label class="cam-toggle-label"><input type="checkbox" id="fuse-cams"><span>Kameras zusammenführen</span></label>
+                <span class="opt-note">Derselbe Dart aus zwei Kameras wird gemittelt.</span>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- SCREEN 2: TREFFERBILD & STATISTIK -->
-        <section class="screen-panel" id="board-screen">
-          <div class="results-layout">
-            <div class="hub-card board-card">
-              <div class="board-heading"><div><span class="eyebrow">LIVE TREFFER-TRACKING</span><h3>Dein Dartboard</h3></div><span class="board-live"><i></i> LIVE</span></div>
-              <div class="board-stage"><svg id="dartboard-svg" viewBox="0 0 220 220" role="img" aria-label="Dartboard mit markierten Treffern"></svg></div>
-              <div class="board-legend"><span><i class="legend-hit"></i> Trefferfeld</span><span><i class="legend-point"></i> Einschlagpunkt</span></div>
-              <div class="last-hit-panel"><div><small>LETZTER TREFFER</small><strong id="board-last-hit">Noch kein Treffer</strong></div><strong class="last-hit-score" id="board-last-score">—</strong></div>
+        <!-- ===================== SEITE 3: DATENSATZ ===================== -->
+        <section class="screen-panel" id="dataset-screen">
+          <div class="page narrow">
+            <div class="panel">
+              <div class="panel-head"><h3>Trainingsbilder</h3><p>Aufnahmen aus den Kameras, die du später für das Training der Erkennung nutzen kannst.</p></div>
+              <div class="ds-hero"><span class="ds-badge" id="ds-count-main">0 Bilder im Datensatz</span><span class="ds-flash" id="ds-flash" aria-live="polite"></span></div>
+              <div class="opt-row">
+                <label class="cam-toggle-label"><input type="checkbox" id="ds-auto" checked><span>Auto-Speichern nach 3 Darts</span></label>
+                <span class="opt-note">Speichert nach jeder vollständigen Aufnahme automatisch Bilder in den Datensatz.</span>
+              </div>
+              <div class="action-row">
+                <button class="btn-action btn-primary" id="ds-export-main" type="button">ZIP laden</button>
+                <button class="btn-action btn-danger" id="ds-clear" type="button">Datensatz leeren</button>
+              </div>
             </div>
-            <div class="hub-card throws-card">
-              <div class="throws-header"><div><span class="eyebrow">SESSION</span><h3>Erkannte Würfe</h3></div><span class="throw-count" id="board-throw-count">0 Würfe</span></div>
-              <div id="throw-list"></div>
-              <div class="throw-row throw-total-row"><span>Gesamtsumme</span><span id="throw-total">0</span></div>
+          </div>
+        </section>
+
+        <!-- ===================== SEITE 4: VERBINDUNG ===================== -->
+        <section class="screen-panel" id="connect-screen">
+          <div class="page">
+            <div class="panel">
+              <div class="panel-head"><h3>Kameras verbinden</h3><p>Jede Kamera hat einen eigenen Pairing-Code und QR-Code. Kamera 2 und 3 erscheinen, sobald sie auf der Seite Kameras aktiviert sind.</p></div>
+              <div class="dual-pair-grid single-cam" id="dual-pair-grid">
+                        <div class="pair-card"><div><div class="pair-label" id="pair-label-left">KAMERA 1 · PAIRING-CODE</div><div class="pair-code" id="pairing-code-left">------</div><div class="cam-state" id="pair-status-left">Warte auf Handy</div></div><div class="pair-qr" id="qrcode-left"></div><button class="btn-action" id="btn-new-code-left" type="button">Neuer Code</button></div>
+                        <div class="pair-card right" id="pair-card-right" hidden><div><div class="pair-label">KAMERA 2 · PAIRING-CODE</div><div class="pair-code" id="pairing-code-right">------</div><div class="cam-state" id="pair-status-right">Warte auf rechtes Handy</div></div><div class="pair-qr" id="qrcode-right"></div><button class="btn-action" id="btn-new-code-right" type="button">Neuer Code 2</button></div>
+                        <div class="pair-card" id="pair-card-third" hidden><div><div class="pair-label">KAMERA 3 · PAIRING-CODE</div><div class="pair-code" id="pairing-code-third">------</div><div class="cam-state" id="pair-status-third">Warte auf drittes Gerät</div></div><div class="pair-qr" id="qrcode-third"></div><button class="btn-action" id="btn-new-code-third" type="button">Neuer Code 3</button></div>
+                    </div>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h3>Bildqualität</h3></div>
+              <div class="opt-row">
+                <label class="cam-toggle-label"><input type="checkbox" id="hires-cam"><span>Kamera in 1280×720 öffnen</span></label>
+                <span class="opt-note">Standardmäßig an. Wenn die Kamera das nicht unterstützt, wird automatisch zurückgestuft. Belichtung und Farben bleiben unverändert.</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================== SEITE 5: ANALYSE & REFERENZ ===================== -->
+        <section class="screen-panel" id="tools-screen">
+          <div class="page">
+            <div hidden>
+              <input type="file" id="video-upload-input" accept="video/*" style="display: none;">
+              <input type="file" id="image-upload-input" accept="image/*" style="display: none;">
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h3>Aufnahme analysieren</h3><p>Ein Video oder Screenshot statt der Live-Kamera durch die Erkennung schicken.</p></div>
+              <div class="action-row">
+                <button class="btn-action btn-info" id="btn-upload-vid" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>Video analysieren</button>
+                <button class="btn-action btn-warm" id="btn-upload-img" type="button"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/></svg>Screenshot laden</button>
+                <button class="btn-action" id="btn-live" type="button" hidden><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>Zurück zur Live-Ansicht</button>
+                <button class="btn-action" id="btn-grid" type="button">Raster ein/aus</button>
+              </div>
+              <div class="video-controls" id="video-controls-bar" style="display: none;">
+                <button class="btn-action" id="vid-play-btn"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>Pause</button>
+                <input type="range" id="vid-seek" value="0" min="0" max="100" step="0.1">
+                <span id="vid-time" style="font-size: 0.78rem; font-variant-numeric: tabular-nums;">0:00 / 0:00</span>
+                <button class="btn-action" id="vid-screenshot-btn" style="background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.3);"><svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Frame speichern</button>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><h3>Referenzbilder</h3><p>Das Referenzbild ist das „leere“ Board je Kamera. Neue Darts werden als Unterschied dazu erkannt.</p></div>
+              <div class="ref-grid single-cam" id="ref-grid">
+                        <div class="ref-box" id="ref-box-left">
+                            <div class="ref-box-top"><span class="ref-cam-name" id="ref-cam-name-left">KAMERA 1</span><button class="ref-btn-mini" id="btn-ref-reset-left" type="button">Als leer setzen</button></div>
+                            <div class="ref-status-text" id="ref-text-left">Kein Referenzbild aktiv</div>
+                            <div class="ref-meta-text" id="ref-meta-left">Warte auf Kamerabild &amp; Kalibrierung</div>
+                        </div>
+                        <div class="ref-box" id="ref-box-right" hidden>
+                            <div class="ref-box-top"><span class="ref-cam-name">KAMERA 2</span><button class="ref-btn-mini" id="btn-ref-reset-right" type="button">Als leer setzen</button></div>
+                            <div class="ref-status-text" id="ref-text-right">Kein Referenzbild aktiv</div>
+                            <div class="ref-meta-text" id="ref-meta-right">Warte auf Kamerabild &amp; Kalibrierung</div>
+                        </div>
+                        <div class="ref-box" id="ref-box-third" hidden>
+                            <div class="ref-box-top"><span class="ref-cam-name">KAMERA 3</span><button class="ref-btn-mini" id="btn-ref-reset-third" type="button">Als leer setzen</button></div>
+                            <div class="ref-status-text" id="ref-text-third">Kein Referenzbild aktiv</div>
+                            <div class="ref-meta-text" id="ref-meta-third">Warte auf Kamerabild &amp; Kalibrierung</div>
+                        </div>
+                    </div>
             </div>
           </div>
         </section>
@@ -1234,7 +1267,7 @@ const DEFAULTS = {
     multiSettleMs: 100,
   },
   uncertainty: { anisotropic: true, wireHalfMm: 0.5 },
-  marks: { tip: true, flight: true, label: true },
+  marks: { tip: true, flight: false, label: true },
   feedbackMs: 7000,
   onHit: null,
 };
@@ -2474,7 +2507,7 @@ function injectCss() {
   s.textContent = `
 .adv-wrap{position:relative;overflow:hidden;background:#05070c}
 .adv-cal-canvas{z-index:6;position:absolute;inset:auto;width:auto;height:auto;touch-action:none;cursor:crosshair}
-.adv-loupe{position:absolute;left:auto;right:auto;top:auto;bottom:auto;width:130px;height:130px;border:2px solid #00ff88;border-radius:50%;pointer-events:none;display:none;background:#000;box-shadow:0 4px 16px rgba(0,0,0,.75);z-index:10}
+.adv-loupe{position:absolute;left:auto;right:auto;top:auto;bottom:auto;width:130px;height:130px;border:2px solid #19e3ff;border-radius:50%;pointer-events:none;display:none;background:#000;box-shadow:0 4px 16px rgba(0,0,0,.75);z-index:10}
 .adv-status{position:absolute;left:6px;top:6px;padding:3px 8px;border-radius:10px;background:rgba(0,0,0,.65);color:#fff;font:600 11px system-ui,sans-serif;pointer-events:none;z-index:5}
 .adv-panel{position:relative;padding:6px 8px;background:rgba(10,12,18,.94);color:#fff;font:11px system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-radius:8px;margin-top:4px;border:1px solid rgba(0,255,136,.35)}
 .adv-panel .adv-msg{flex:1 1 100%;font-weight:600;font-size:11px;line-height:1.3;color:#e2e8f0}
@@ -2512,19 +2545,12 @@ function merge(a, b) {
   return out;
 }
 
-const OVERLAY_TUNING_KEY = 'dartly_spider_overlay_tuning_v1';
-function loadOverlayTuning() {
-  try {
-    const v = JSON.parse(localStorage.getItem(OVERLAY_TUNING_KEY) || '{}');
-    const xs = Array.isArray(v.xByCam) ? v.xByCam : [Number(v.x || 0), 0, 0];
-    const ys = Array.isArray(v.yByCam) ? v.yByCam : [Number(v.y || 0), 0, 0];
-    return { opacity: Math.max(.1, Math.min(1, Number(v.opacity ?? .92))), xByCam: [0,1,2].map(i => Math.max(-8, Math.min(8, Number(xs[i] || 0)))), yByCam: [0,1,2].map(i => Math.max(-8, Math.min(8, Number(ys[i] || 0)))) };
-  } catch (_) { return { opacity: .92, xByCam: [0,0,0], yByCam: [0,0,0] }; }
-}
-let overlayTuning = loadOverlayTuning();
-function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(0,255,136,.92)', distFn = null, adjust = overlayTuning) {
+try { localStorage.removeItem('dartly_spider_overlay_tuning_v1'); } catch (_) {}
+let overlayTuning = { opacity: .95, xByCam: [0, 0, 0], yByCam: [0, 0, 0] };
+function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(25,227,255,.98)', distFn = null, adjust = overlayTuning) {
   const P = (x, y) => { const q = Homography.apply(Hinv, x + (adjust.x || 0), y + (adjust.y || 0)); return distFn ? distFn(q) : q; };
-  ctx.save(); ctx.globalAlpha *= adjust.opacity ?? overlayTuning.opacity; ctx.strokeStyle = color; ctx.lineWidth = 1.35; ctx.lineJoin = 'round';
+  ctx.save(); ctx.globalAlpha *= adjust.opacity ?? overlayTuning.opacity; ctx.strokeStyle = color; ctx.lineWidth = Math.max(1.8, ctx.canvas.width / 750); ctx.lineJoin = 'round';
+  const strokeHalo = () => { const lw = ctx.lineWidth, ss = ctx.strokeStyle; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = lw + 2.6; ctx.stroke(); ctx.strokeStyle = ss; ctx.lineWidth = lw; ctx.stroke(); };
   // Ringdrähte: in viele Segmente aufteilen, damit die projizierten Kegelschnitte
   // auch bei steiler Perspektive glatt und deckungsgleich erscheinen.
   for (const r of Object.values(radii)) {
@@ -2533,7 +2559,7 @@ function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(0,255,136,.92)', distF
       const t = i / 180 * Math.PI * 2, p = P(BOARD.cx + r * Math.cos(t), BOARD.cy + r * Math.sin(t));
       i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
     }
-    ctx.stroke();
+    strokeHalo();
   }
   // Das erkannte 20er-Feld sichtbar schraffieren (Sektor 20 liegt nach der
   // automatischen Zahlenring-Ausrichtung in Modellposition 0 = oben).
@@ -2548,24 +2574,24 @@ function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(0,255,136,.92)', distF
     }
     const c = P(BOARD.cx, BOARD.cy); ctx.lineTo(c.x, c.y); ctx.closePath();
   };
-  ctx.save(); hatchPath(); ctx.fillStyle = 'rgba(0,255,136,.16)'; ctx.fill(); ctx.clip();
+  ctx.save(); hatchPath(); ctx.fillStyle = 'rgba(25,227,255,.2)'; ctx.fill(); ctx.clip();
   const bb = ctx.canvas, span = bb.width + bb.height;
-  ctx.strokeStyle = 'rgba(0,255,136,.72)'; ctx.lineWidth = Math.max(1.2, bb.width / 700);
+  ctx.strokeStyle = 'rgba(25,227,255,.7)'; ctx.lineWidth = Math.max(1.2, bb.width / 700);
   for (let d = -bb.height; d < bb.width; d += Math.max(10, bb.width / 45)) {
     ctx.beginPath(); ctx.moveTo(d, 0); ctx.lineTo(d + bb.height, bb.height); ctx.stroke();
   }
   ctx.restore();
   // Spinne: exakt die 20 bekannten radialen Drahtlinien, transformiert mit
   // der pro Kamera separat geschätzten Homographie.
-  ctx.lineWidth = Math.max(1.5, ctx.canvas.width / 900);
+  ctx.lineWidth = Math.max(1.8, ctx.canvas.width / 750);
   for (let k = 0; k < 20; k++) {
     const t = (9 + 18 * k - 90) * Math.PI / 180;
     const a = P(BOARD.cx + radii.singleBull * Math.cos(t), BOARD.cy + radii.singleBull * Math.sin(t));
     const b = P(BOARD.cx + radii.doubleOuter * Math.cos(t), BOARD.cy + radii.doubleOuter * Math.sin(t));
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); strokeHalo();
   }
 
-  ctx.font = `700 ${Math.max(16, Math.round(ctx.canvas.width * 0.026))}px Inter, sans-serif`;
+  ctx.font = `700 ${Math.max(14, Math.round(ctx.canvas.width * 0.022))}px Inter, sans-serif`;
   ctx.fillStyle = color;
   ctx.strokeStyle = 'rgba(0,0,0,.92)';
   ctx.lineWidth = Math.max(3, ctx.canvas.width * 0.005);
@@ -2576,7 +2602,7 @@ function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(0,255,136,.92)', distF
     const sectorNum = SECTOR_ORDER[k];
     const angleDeg = 18 * k;
     const t = (angleDeg - 90) * Math.PI / 180;
-    const labelRadius = 185 * (BOARD.rOuter / BOARD_MM.doubleOuter);
+    const labelRadius = 214 * (BOARD.rOuter / BOARD_MM.doubleOuter);   // klar außerhalb des Doppelrings, nicht mehr auf der Spinne
     const p = P(BOARD.cx + labelRadius * Math.cos(t), BOARD.cy + labelRadius * Math.sin(t));
     ctx.strokeText(sectorNum, p.x, p.y);
     ctx.fillText(sectorNum, p.x, p.y);
@@ -2649,7 +2675,7 @@ class ManualCalibrationOverlay {
         const crossX = (p.x - sx) * 130 / span, crossY = (p.y - sy) * 130 / span;
         lctx.clearRect(0, 0, 130, 130);
         try { lctx.drawImage(this.mediaSource, sx, sy, span, span, 0, 0, 130, 130); } catch (_) {}
-        for (const [c, wd] of [['rgba(0,0,0,.8)', 3.5], ['#00ff88', 1.2]]) {
+        for (const [c, wd] of [['rgba(0,0,0,.8)', 3.5], ['#19e3ff', 1.4]]) {
           lctx.strokeStyle = c; lctx.lineWidth = wd; lctx.beginPath();
           const gap = 6, arm = 55, x1 = Math.max(0, crossX - arm), x2 = Math.min(130, crossX + arm), y1 = Math.max(0, crossY - arm), y2 = Math.min(130, crossY + arm);
           if (crossX - gap > x1) { lctx.moveTo(x1, crossY); lctx.lineTo(crossX - gap, crossY); }
@@ -2692,7 +2718,7 @@ class ManualCalibrationOverlay {
         const s = Math.max(1, cvs.width / 640);
         this.pts.forEach((p, i) => {
           const anchor = ANCHOR_DEFINITIONS[i], bad = fit && n >= 7 && fit.errors[i] > 3;
-          const color = bad ? '#ff9f1a' : (anchor?.isCenter ? '#ff4757' : anchor?.ring === 'singleBull' ? '#ffd166' : anchor?.ring === 'triple' ? '#4dabf7' : '#00ff88');
+          const color = bad ? '#ff9f1a' : (anchor?.isCenter ? '#ff4757' : anchor?.ring === 'singleBull' ? '#ffd166' : anchor?.ring === 'triple' ? '#4dabf7' : '#19e3ff');
           drawCross(p, color, s, bad);
           ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3 * s; ctx.font = `700 ${12 * s}px system-ui`;
           ctx.strokeText(String(i + 1), p.x + 10 * s, p.y - 10 * s); ctx.fillText(String(i + 1), p.x + 10 * s, p.y - 10 * s);
@@ -3938,16 +3964,14 @@ class AutoDartsEngine {
     g.clearRect(0, 0, c.width, c.height);
     const label = (txt, x, y, col) => { g.font = `700 ${16 * s}px system-ui`; g.lineWidth = 3.5 * s; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(txt, x, y); g.fillStyle = col; g.fillText(txt, x, y); };
     this.turnDarts.forEach(d => {
-      if (o.flight && d.flight) {
-        g.setLineDash([5 * s, 3 * s]); g.strokeStyle = 'rgba(255,190,0,.95)'; g.lineWidth = 1.6 * s;
-        g.beginPath(); g.moveTo(d.tip.x, d.tip.y); g.lineTo(d.flight.x, d.flight.y); g.stroke(); g.setLineDash([]);
-        g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 4.6 * s; g.beginPath(); g.arc(d.flight.x, d.flight.y, 7 * s, 0, 7); g.stroke();
-        g.strokeStyle = '#4dabf7'; g.lineWidth = 2.4 * s; g.beginPath(); g.arc(d.flight.x, d.flight.y, 7 * s, 0, 7); g.stroke();
-      }
       if (o.tip) {
         if (d.unsure) { g.setLineDash([3 * s, 3 * s]); g.strokeStyle = '#ffd43b'; g.lineWidth = 2 * s; g.beginPath(); g.arc(d.tip.x, d.tip.y, 11 * s, 0, 7); g.stroke(); g.setLineDash([]); }
         g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 4.5 * s; g.beginPath(); g.arc(d.tip.x, d.tip.y, 11 * s, 0, 7); g.stroke();
-        g.strokeStyle = '#00ff88'; g.lineWidth = 2.2 * s; g.beginPath(); g.arc(d.tip.x, d.tip.y, 11 * s, 0, 7); g.stroke();
+        g.strokeStyle = '#ff3df2'; g.lineWidth = 2.6 * s; g.beginPath(); g.arc(d.tip.x, d.tip.y, 11 * s, 0, 7); g.stroke();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          g.beginPath(); g.moveTo(d.tip.x + dx * 7 * s, d.tip.y + dy * 7 * s); g.lineTo(d.tip.x + dx * 18 * s, d.tip.y + dy * 18 * s);
+          g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 4.4 * s; g.stroke(); g.strokeStyle = '#ff3df2'; g.lineWidth = 2.2 * s; g.stroke();
+        }
         g.fillStyle = '#ff2d2d'; g.strokeStyle = '#fff'; g.lineWidth = 2 * s;
         g.beginPath(); g.arc(d.tip.x, d.tip.y, 5 * s, 0, 7); g.fill(); g.stroke();
       }
@@ -4565,17 +4589,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     try { hiRes.on = localStorage.getItem('dartly_hires') !== '0'; $('hires-cam').checked = hiRes.on; } catch (_) {}
     bindEvent('hires-cam', 'change', ev => { hiRes.on = ev.target.checked; try { localStorage.setItem('dartly_hires', hiRes.on ? '1' : '0'); } catch (_) {} });
 
+    const SCREEN_META = {
+      'cameras-screen': ['Kameras & Kalibrierung', 'Drei Kameras ausrichten und kalibrieren.'],
+      'board-screen': ['Trefferbild', 'Erkannte Treffer auf dem Dartboard und Wurfverlauf.'],
+      'dataset-screen': ['Datensatz', 'Gespeicherte Trainingsbilder verwalten.'],
+      'connect-screen': ['Verbindung', 'Kamera-Handys per QR-Code oder Pairing-Code verbinden.'],
+      'tools-screen': ['Analyse & Referenz', 'Videos und Screenshots prüfen, Referenzbilder setzen.']
+    };
     const screenButtons = [...document.querySelectorAll('[data-screen]')];
     screenButtons.forEach(btn => btn.addEventListener('click', () => {
       const targetScreen = btn.dataset.screen;
-      document.querySelectorAll('.side-link').forEach(b => b.classList.toggle('active', b.dataset.screen === targetScreen));
-      document.querySelectorAll('.side-sub-link').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.side-link').forEach(b => {
+        const on = b.dataset.screen === targetScreen;
+        b.classList.toggle('active', on);
+        if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      });
       document.querySelectorAll('.screen-panel').forEach(p => p.classList.toggle('active', p.id === targetScreen));
-      $('screen-title').textContent = targetScreen === 'board-screen' ? 'Trefferbild' : 'Live & Setup';
-      if (btn.dataset.scroll) {
-        const el = document.getElementById(btn.dataset.scroll);
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
+      const meta = SCREEN_META[targetScreen] || ['', ''];
+      $('screen-title').textContent = meta[0];
+      $('screen-sub').textContent = meta[1];
+      const panel = document.getElementById(targetScreen); if (panel) panel.scrollTop = 0;
       requestAnimationFrame(() => engines.forEach(e => e.layoutOverlays()));
     }));
 
@@ -4652,7 +4685,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       add('circle', { cx: C, cy: C, r: R.bullseye, fill: '#d72638', stroke: '#9aa3b2', 'stroke-width': 0.5, 'data-ring': 'BULL' });
       add('g', { id: svg.id + '-darts' });
     }
-    const boardSvgs = [$('dartboard-svg'), $('setup-dartboard-svg')];
+    const boardSvgs = [$('dartboard-svg')];
     boardSvgs.forEach(drawDartboard);
 
     function createDartArrowSvg(NS, x, y, index = 0, measuredDeg = null) {
@@ -4665,16 +4698,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         return n;
       };
       const pos = mk('g', { class: 'dart-pos latest', transform: `translate(${x.toFixed(2)} ${y.toFixed(2)})` });
-      const rot = mk('g', { transform: `rotate(${angleDeg}) scale(.82)` }, pos);
-      mk('line', { class: 'dart-shadow', x1: 1, y1: 1, x2: 17, y2: 9, stroke: 'rgba(0,0,0,0.2)', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, rot);
-      const fly = mk('g', { class: 'dart-fly' }, rot);
-      mk('polygon', { points: '0,0 7,-0.9 7,0.9', fill: '#e2e8f0', stroke: '#334155', 'stroke-width': 0.3 }, fly);
-      mk('rect', { x: 7, y: -1.7, width: 13, height: 3.4, rx: 1.2, fill: 'url(#dart-barrel-grad)', stroke: '#1e293b', 'stroke-width': 0.45 }, fly);
-      [9.5, 11.5, 13.5, 15.5, 17.5].forEach(gx => mk('line', { x1: gx, y1: -1.6, x2: gx, y2: 1.6, stroke: '#334155', 'stroke-width': 0.55 }, fly));
-      mk('rect', { x: 20, y: -1.0, width: 9, height: 2.0, rx: 0.6, fill: '#1e293b', stroke: '#94a3b8', 'stroke-width': 0.35 }, fly);
-      mk('polygon', { points: '26,0.5 31,6.8 40,5.2 38,0.5', fill: '#0369a1', stroke: '#bae6fd', 'stroke-width': 0.45, 'stroke-linejoin': 'round' }, fly);
-      mk('polygon', { points: '26,-0.5 31,-6.8 40,-5.2 38,-0.5', fill: 'url(#dart-flight-grad)', stroke: '#e0f2fe', 'stroke-width': 0.5, 'stroke-linejoin': 'round' }, fly);
-      mk('line', { x1: 26, y1: 0, x2: 39, y2: 0, stroke: '#f0f9ff', 'stroke-width': 0.65, 'stroke-linecap': 'round' }, fly);
       // Roter Einschlagpunkt (exakte Trefferposition), erscheint im Moment des Einschlags
       mk('circle', { class: 'impact-ring', cx: 0, cy: 0, r: 2 }, pos);
       const hp = mk('g', { class: 'hit-point' }, pos);
@@ -4726,9 +4749,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       const subInfo = res && res.subZone ? ` · ${res.subZone}` : '';
       $('board-last-hit').textContent = res ? `${res.label}${subInfo}${res.corrected ? ' (korrigiert)' : ''}` : 'Noch kein Treffer';
       $('board-last-score').textContent = res ? `${res.points} Pkt` : '—';
-      $('setup-last-hit').textContent = res ? `${res.label}${res.corrected ? ' · korr.' : ''}` : 'Noch kein Treffer';
-      $('setup-last-zone').textContent = res ? (res.subZone || 'Treffer erkannt') : 'Bereit';
-      $('setup-last-score').textContent = res ? `${res.points}` : '—';
     }
 
     const slots = [
@@ -4769,15 +4789,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     const activeSlots = () => slots.filter(s => s.enabled);
 
-    const dsCount = $('ds-count'), dsCountMain = $('ds-count-main');
-    const updDs = async () => { try { const n = await Dataset.count(); dsCount.textContent = `Datensatz: ${n} Bilder`; dsCountMain.textContent = `${n} ${n === 1 ? 'Bild' : 'Bilder'} im Datensatz`; } catch (_) {} };
+    const dsCountMain = $('ds-count-main');
+    const updDs = async () => { try { const n = await Dataset.count(); dsCountMain.textContent = `${n} ${n === 1 ? 'Bild' : 'Bilder'} im Datensatz`; } catch (_) {} };
     updDs();
     const exportDs = async () => {
       if (!(await Dataset.count())) { alert('Noch keine Bilder gespeichert.'); return; }
       const b = await Dataset.exportZip(), u = URL.createObjectURL(b), a = document.createElement('a');
       a.href = u; a.download = 'darts-dataset.zip'; a.click(); URL.revokeObjectURL(u);
     };
-    bindEvent('ds-export', 'click', exportDs);
     bindEvent('ds-export-main', 'click', exportDs);
     bindEvent('ds-clear', 'click', async () => { if (confirm('Alle gespeicherten Trainingsbilder löschen?')) { await Dataset.clear(); updDs(); } });
 
@@ -5075,37 +5094,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     const engines = active;
     engines.forEach((e, i) => { e._overlayIndex = i; });
-    const opacityInput = $('overlay-opacity'), xInput = $('overlay-x'), yInput = $('overlay-y'), cameraSelect = $('overlay-camera-select');
-    const selectedOverlayCam = () => Math.max(0, Math.min(2, Number(cameraSelect?.value || 0)));
-    const renderOverlayTuning = () => {
-      const i = selectedOverlayCam();
-      if (opacityInput) opacityInput.value = String(Math.round(overlayTuning.opacity * 100));
-      if (xInput) xInput.value = String(overlayTuning.xByCam[i]);
-      if (yInput) yInput.value = String(overlayTuning.yByCam[i]);
-      const ov = $('overlay-opacity-value'), xv = $('overlay-x-value'), yv = $('overlay-y-value');
-      if (ov) ov.value = `${Math.round(overlayTuning.opacity * 100)}%`;
-      if (xv) xv.value = overlayTuning.xByCam[i].toFixed(1);
-      if (yv) yv.value = overlayTuning.yByCam[i].toFixed(1);
-    };
-    const refreshSpiderOverlays = () => engines.forEach(e => { if (e.H) e.showGrid(true); });
-    const saveOverlayTuning = event => {
-      const i = selectedOverlayCam();
-      overlayTuning.opacity = Number(opacityInput?.value || 92) / 100;
-      overlayTuning.xByCam[i] = Number(xInput?.value || 0);
-      overlayTuning.yByCam[i] = Number(yInput?.value || 0);
-      localStorage.setItem(OVERLAY_TUNING_KEY, JSON.stringify(overlayTuning));
-      renderOverlayTuning(); refreshSpiderOverlays();
-    };
-    [opacityInput, xInput, yInput].forEach(input => input?.addEventListener('input', saveOverlayTuning));
-    cameraSelect?.addEventListener('change', renderOverlayTuning);
-    $('overlay-reset')?.addEventListener('click', () => {
-      const i = selectedOverlayCam();
-      overlayTuning = { opacity: .92, xByCam: overlayTuning.xByCam.slice(), yByCam: overlayTuning.yByCam.slice() };
-      overlayTuning.xByCam[i] = 0; overlayTuning.yByCam[i] = 0;
-      localStorage.setItem(OVERLAY_TUNING_KEY, JSON.stringify(overlayTuning));
-      renderOverlayTuning(); refreshSpiderOverlays();
-    });
-    renderOverlayTuning();
     const allAutoBtn = $('btn-auto-all-cameras');
     const qPanel = $('cal-quality-panel');
     const QL = { ok: 'erfolgreich', uncertain: 'Erkennung unsicher', failed: 'fehlgeschlagen' };
