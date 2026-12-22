@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dart-KI-Trainer v2</title>
+<title>Unified Dart AI Trainer 1.3 – Tip-only</title>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
@@ -58,6 +58,20 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 </style>
 </head>
 <body>
+<div style="max-width:1250px;margin:0 auto 10px;background:linear-gradient(100deg,rgba(0,255,136,.13),rgba(77,171,247,.08));border:1px solid rgba(0,255,136,.35);border-radius:14px;padding:12px 14px">
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+    <div><b style="font-size:1.05rem">🎯 Unified Dart AI Trainer 1.3 · TIP-ONLY</b>
+    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Gemeinsames Datenformat mit Dartly Arena 1.10 · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt (1 Heatmap) · kein Flight mehr · Ziel: <b style="color:#fff">1.000 geprüfte Bilder</b></div></div>
+    <span style="background:#00ff88;color:#04120a;font-weight:800;font-size:.7rem;letter-spacing:.08em;padding:4px 10px;border-radius:99px">v1.3 TIP-ONLY</span>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+    <button class="btn ac" id="v13-yolo" type="button">🔎 YOLO / data.yaml / ZIP gründlich prüfen</button>
+    <button class="btn" id="v13-1000" type="button">📸 1.000-Bilder-Fortschritt anzeigen</button>
+    <span id="v13-status" class="sm" role="status">Bereit. ZIPs aus 1.10 (Bilder + annotations.json + data.yaml + YOLO-Labels) werden jetzt vollständig erkannt.</span>
+  </div>
+  <div id="v13-report" class="sm" style="margin-top:8px;line-height:1.55"></div>
+</div>
+
 <div id="app">
 <nav id="nav"><div class="logo">🎯 Dart-KI-Trainer</div>
 <button class="btn on" data-s="data">📁 Daten</button><button class="btn" data-s="edit">✏️ Prüfen</button><button class="btn" data-s="train">🧠 Training</button><button class="btn" data-s="model">📦 Test &amp; Export</button>
@@ -75,9 +89,9 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <input type="file" id="i-zip" accept=".zip" hidden><input type="file" id="i-imgs" accept="image/*" multiple hidden><input type="file" id="i-json" accept=".json" hidden></div>
 <div class="card"><h2>🖼️ Galerie &amp; Übersicht</h2>
 <div class="ov"><div><div class="st"><div>TRAIN<b id="n-tr">0</b></div><div>TEST<b id="n-va">0</b></div><div>Darts<b id="n-d">0</b></div><div>kalibriert<b id="n-c">0</b></div></div>
-<p class="sm" id="light" style="margin-top:6px"></p><p class="sm">TEST-Bilder werden <b>nie</b> trainiert, nur bewertet. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Hell/Mittel/Dunkel wird gleichmäßig auf TRAIN und TEST verteilt.</p></div>
+<p class="sm" id="light" style="margin-top:6px"></p><p class="sm" id="caminfo" style="margin-top:2px"></p><p class="sm">TEST-Bilder werden <b>nie</b> trainiert, nur bewertet. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Hell/Mittel/Dunkel wird gleichmäßig auf TRAIN und TEST verteilt. Die 3 Kameras werden getrennt gezählt, gefiltert und exportiert (Kamera 1/2/3 aus dem Dateinamen, z. B. …_Kamera1.jpg).</p></div>
 <div style="flex:0 0 150px"><canvas id="cov" width="150" height="150"></canvas><p class="sm">Abdeckung: <span style="color:#00ff88">TRAIN</span> <span style="color:#ffd43b">TEST</span></p></div></div>
-<div class="row"><select id="flt" style="width:auto"><option value="all">Alle Bilder</option><option value="unrev">Ungeprüft</option><option value="train">Nur TRAIN</option><option value="val">Nur TEST</option><option value="none">Ohne Annotation</option><option value="auto">Nur Vorschläge (⚙)</option><option value="0">Licht: dunkel</option><option value="1">Licht: mittel</option><option value="2">Licht: hell</option></select><button class="btn" id="b-split">🔀 Neu aufteilen (Aufnahmegruppen)</button></div>
+<div class="row"><select id="flt" style="width:auto"><option value="all">Alle Bilder</option><option value="unrev">Ungeprüft</option><option value="train">Nur TRAIN</option><option value="val">Nur TEST</option><option value="none">Ohne Annotation</option><option value="auto">Nur Vorschläge (⚙)</option><option value="0">Licht: dunkel</option><option value="1">Licht: mittel</option><option value="2">Licht: hell</option><option value="cam1">📷 Kamera 1</option><option value="cam2">📷 Kamera 2</option><option value="cam3">📷 Kamera 3</option><option value="cam0">Kamera unbekannt</option></select><button class="btn" id="b-split">🔀 Neu aufteilen (Aufnahmegruppen)</button></div>
 <div class="gal" id="gal"></div></div>
 </section>
 
@@ -85,24 +99,24 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <div class="card"><div class="row"><span id="cnt" class="sm"></span><span id="prog" class="sm"></span></div>
 <div class="cbox"><canvas id="cv" width="640" height="480"></canvas></div>
 <div class="row"><button class="btn" id="b-prev">◀</button><button class="btn ac" id="b-chk">✔ Geprüft &amp; weiter (Enter)</button><button class="btn" id="b-nextrev">⏭ Nächstes ungeprüftes</button><button class="btn" id="b-active">🎯 Unsichere zuerst</button><button class="btn" id="b-next">▶</button></div>
-<p class="sm">Klick = Punkt setzen (Spitze → Flight), ziehen = verschieben, Entf = letzten Dart löschen, ←/→ = Bild wechseln, Enter = geprüft.</p></div>
+<p class="sm">Klick = Spitze setzen, ziehen = verschieben, Entf = letzte Spitze löschen, ←/→ = Bild wechseln, Enter = geprüft. (Tip-only: kein Flight mehr.)</p></div>
 <div class="card">
 <h2>Annotation</h2>
-<div class="row"><div class="row"><button class="btn on" id="m-tip" style="color:#ff8787">🎯 Spitze</button><button class="btn" id="m-fl" style="color:#74c0fc">🪶 Flight</button></div><span id="slot" class="sm"></span></div>
+<div class="row"><div class="row"><button class="btn on" id="m-tip" style="color:#ff8787">🎯 Spitze (nur Spitze)</button></div><span id="slot" class="sm"></span></div>
 <div class="row"><div class="row"><button class="btn" id="s-tr">TRAIN</button><button class="btn" id="s-va">TEST</button></div><div class="row"><button class="btn dg" id="b-clr">Leeren</button><button class="btn dg" id="b-del">🗑️ Bild</button></div></div>
 <h2>Kalibrierung (19 Punkte)</h2>
 <p class="sm" id="cal"></p><p class="sm">Kalibrierung nach camera_tablet: dieselben 19 Anker (Bull, Single-Bull-Rand, 10 Doppel-Außenpunkte, 7 Triple-Außenpunkte), OpenCV-Autodetektion, robuste Homographie mit geometrischer Verfeinerung, Ausreißerprüfung und perspektivisches Board-Overlay. Auto-Kalibrierung benötigt OpenCV.js/Internet.</p>
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-acal">🤖 Auto</button><button class="btn" id="b-cedit">✏️ Punkte bearbeiten</button><button class="btn" id="b-cal">🔁 Manuell neu</button><button class="btn" id="b-calall">⇉ Auf alle (gleiche Größe)</button><button class="btn dg" id="b-calx">✕</button></div>
 <label><input type="checkbox" id="ovl" checked> Board-Overlay anzeigen</label>
 <h2>Vorschläge</h2>
-<div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-math">🧮 Darts erkennen (Pixeldifferenz)</button><button class="btn" id="b-pred">🔍 KI-Modell testen</button><button class="btn ac" id="b-heat">🌈 Heatmaps Vollbild</button><button class="btn" id="b-take">✔ Vorschlag übernehmen</button><button class="btn" id="b-nnall">🤖 KI-Vorschläge für alle ungeprüften</button></div>
+<div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-math">🧮 Darts erkennen (Pixeldifferenz)</button><button class="btn" id="b-pred">🔍 KI-Modell testen</button><button class="btn ac" id="b-heat">🌈 Spitzen-Heatmap Vollbild</button><button class="btn" id="b-take">✔ Vorschlag übernehmen</button><button class="btn" id="b-nnall">🤖 KI-Vorschläge für alle ungeprüften</button></div>
 <details><summary>Erweitert (Referenz &amp; Stapel)</summary><div class="row"><button class="btn" id="b-ref">⭐ Dieses Bild = leeres Board</button><button class="btn" id="b-med">🧮 Median-Hintergrund</button><button class="btn" id="b-mall">🧮 Mathe: alle Bilder</button><button class="btn" id="b-acc">✔ Alle Vorschläge übernehmen</button></div></details>
 </div></div></section>
 
 <section class="scr" id="s-train"><div class="card">
 <h2>🧠 Modell trainieren</h2>
-<p class="sm">Ein gemeinsames Ganzbild-Modell erkennt bis zu drei Darts gleichzeitig – mit Perspektiv-, Dreh- und Licht-Augmentation für verschiedene Kamerawinkel und Dartboards. Es erzeugt zwei Heatmaps: eine für die Spitzen und eine für die Flights. Die Spitzen-/Flight-Punkte werden anschließend paarweise zu Darts verbunden.</p>
-<details><summary><b>Wie das Modell arbeitet &amp; was der Fehler bedeutet</b></summary><p class="sm">Pro Trainingsbild vergleicht das Modell seine zwei Heatmaps mit den von dir geprüften Markierungen. Der <b>Loss</b> ist ein Focal-Heatmap-Loss: echte Spitzen/Flights werden stärker gewichtet als leere Hintergrundpixel. Niedriger ist besser, aber allein kein Genauigkeitsmaß. Train-Loss misst bekannte Trainingsbilder; Validierungs-Loss misst zurückgehaltene Bilder und zeigt, ob das Modell auf neue Aufnahmen überträgt. Das Training speichert das beste Validierungsmodell und stoppt bei ausbleibender Verbesserung (Early Stopping). Die eigentliche Treffergenauigkeit in Pixeln, Trefferquote und Fehlalarme werden separat im Reiter „Bewerten“ gemessen.</p><p class="sm">Ablauf: Du annotierst → lässt KI-Vorschläge anzeigen → korrigierst Spitze/Flight → klickst „Geprüft“ → nur diese bestätigten Markierungen fließen ins Training ein. KI-Vorschläge allein werden nicht automatisch als Wahrheit übernommen. So entsteht ein kontrollierter Feedback-Kreislauf.</p></details>
+<p class="sm">TIP-ONLY: Ein Ganzbild-Modell erkennt bis zu drei <b>Spitzen</b> gleichzeitig – mit Perspektiv-, Dreh- und Licht-Augmentation. Es erzeugt <b>eine Heatmap nur für die Spitzen</b> (kein Flight mehr). Jeder Peak = ein Dart. Das macht das Training einfacher und robuster (keine Flight-Verwechslungen, keine Punkte außerhalb des Bildes).</p>
+<details><summary><b>Wie das Modell arbeitet &amp; was der Fehler bedeutet</b></summary><p class="sm">Pro Trainingsbild vergleicht das Modell seine eine Heatmap nur für die Spitzen mit den von dir geprüften Markierungen. Der <b>Loss</b> ist ein Focal-Heatmap-Loss: echte Spitzen werden stärker gewichtet als leere Hintergrundpixel. Niedriger ist besser, aber allein kein Genauigkeitsmaß. Train-Loss misst bekannte Trainingsbilder; Validierungs-Loss misst zurückgehaltene Bilder und zeigt, ob das Modell auf neue Aufnahmen überträgt. Das Training speichert das beste Validierungsmodell und stoppt bei ausbleibender Verbesserung (Early Stopping). Die eigentliche Treffergenauigkeit in Pixeln, Trefferquote und Fehlalarme werden separat im Reiter „Bewerten“ gemessen.</p><p class="sm">Ablauf: Du annotierst → lässt KI-Vorschläge anzeigen → korrigierst die Spitze → klickst „Geprüft“ → nur diese bestätigten Markierungen fließen ins Training ein. KI-Vorschläge allein werden nicht automatisch als Wahrheit übernommen. So entsteht ein kontrollierter Feedback-Kreislauf.</p></details>
 <p class="sm" id="desc"></p>
 <div class="row"><label>Eingabegröße</label><select id="size"></select></div>
 <div class="row"><label>Epochen</label><input type="number" id="ep" value="120" min="1" max="500"></div>
@@ -125,7 +139,7 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <section class="scr" id="s-model"><div class="card">
 <h2>📊 Bewerten</h2>
 <p class="sm">Objektmetriken werden ausschließlich auf bestätigten TEST-Bildern berechnet, die nicht zum Training verwendet wurden.</p>
-<div class="st" style="grid-template-columns:repeat(4,1fr)"><div>Präzision<b id="ev-prec">–</b></div><div>Recall<b id="ev-rec">–</b></div><div>F1<b id="ev-f1">–</b></div><div>Fehlalarme<b id="ev-fp">–</b></div><div>Flight-Treffer<b id="ev-flight">–</b></div></div>
+<div class="st" style="grid-template-columns:repeat(4,1fr)"><div>Präzision<b id="ev-prec">–</b></div><div>Recall<b id="ev-rec">–</b></div><div>F1<b id="ev-f1">–</b></div><div>Fehlalarme<b id="ev-fp">–</b></div><div>Spitzen-Treffer<b id="ev-flight">–</b></div></div>
 <p class="sm" id="eval-note">Noch keine Testauswertung ausgeführt.</p>
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-eval">📊 Test-Set bewerten</button></div>
 <h2>⬇️ Speichern &amp; einsetzen</h2>
@@ -135,12 +149,11 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 </div></section>
 
 </main></div>
-<div id="heat-modal" aria-label="Heatmap Vollbild"><div class="row"><b>🌈 Unified Dart AI – Heatmaps</b><button class="btn dg" id="b-heat-close">✕ Schließen (Esc)</button></div><div id="heat-stage">
-<div class="heat-panel" id="heat-tip-panel"><h3>🎯 Spitzen-Heatmap</h3><canvas id="heat-tip-canvas"></canvas></div>
-<div class="heat-panel" id="heat-flight-panel"><h3>🪶 Flight-Heatmap</h3><canvas id="heat-flight-canvas"></canvas></div>
+<div id="heat-modal" aria-label="Heatmap Vollbild"><div class="row"><b>🌈 Unified Dart AI – Spitzen-Heatmap</b><button class="btn dg" id="b-heat-close">✕ Schließen (Esc)</button></div><div id="heat-stage">
+<div class="heat-panel" id="heat-tip-panel"><h3>🎯 Spitzen-Heatmap (nur Spitze)</h3><canvas id="heat-tip-canvas"></canvas></div>
 </div>
-<div id="heat-controls"><button class="btn ac" data-hmode="both">Beide groß</button><button class="btn" data-hmode="tip">Nur Spitzen</button><button class="btn" data-hmode="flight">Nur Flights</button><label>Farbmodus <select id="heat-palette"><option value="spectrum">Spektrum (Blau–Rot)</option><option value="gray">Schwarz–Weiß</option><option value="rg">Rot–Grün</option></select></label><label>Deckkraft <input id="heat-alpha" type="range" min="10" max="95" value="65"></label><label><input id="heat-numbers" type="checkbox" checked> Zahlen anzeigen</label></div>
-<div id="heat-info">Jede Heatmap wird separat und groß dargestellt. Zahlen zeigen Rang und Aktivierungswert in Prozent.</div></div>
+<div id="heat-controls"><button class="btn ac" data-hmode="tip">Nur Spitzen</button><label>Farbmodus <select id="heat-palette"><option value="spectrum">Spektrum (Blau–Rot)</option><option value="gray">Schwarz–Weiß</option><option value="rg">Rot–Grün</option></select></label><label>Deckkraft <input id="heat-alpha" type="range" min="10" max="95" value="65"></label><label><input id="heat-numbers" type="checkbox" checked> Zahlen anzeigen</label></div>
+<div id="heat-info">Tip-only: nur die Spitzen-Heatmap. Zahlen zeigen Rang und Aktivierungswert in Prozent.</div></div>
 <script>
 const BOARD = { size: 200, cx: 100, cy: 100, rOuter: 91 };
 const BOARD_MM = { bullseye: 6.35, singleBull: 15.9, tripleInner: 99, tripleOuter: 107, doubleInner: 162, doubleOuter: 170 };
@@ -834,23 +847,37 @@ const $=id=>document.getElementById(id),MAXD=3,I={A:[[1,0],[0,1]],b:[0,0]},SECT=
 const ds=[],nets={1:null},refs={};let SCR='data',busy=false,calEdit=false,pool=[],cur=-1,tool='tip',drag=null,active=1,training=false,stopF=false,hist={t:[],v:[]},calMode=false,calPts=[];
 const cnv=$('cv'),cx=cnv.getContext('2d'),tc=document.createElement('canvas');
 const log=m=>{$('bar').textContent=m;const d=document.createElement('div');d.textContent=`[${new Date().toLocaleTimeString('de-DE')}] ${m}`;$('log').append(d);$('log').scrollTop=1e9};
-const done=it=>it?it.darts.filter(d=>d.tip&&d.flight):[],clamp=v=>Math.max(0,Math.min(1,v));
-const DESC={1:'<b>Unified Dart AI:</b> ein einziges Ganzbild-Modell erkennt bis zu 3 Darts gleichzeitig. Der hochauflösende Heatmap-Ausgang (Stride 2) verbindet den globalen Bildkontext mit präziser lokaler Spitzen- und Flight-Erkennung. Die 19-Punkt-Kalibrierung liefert zusätzliche Board-Koordinaten; ungültige Kalibrierungen werden vom Modell-Eingang ausgeschlossen.'};
+const done=it=>it?(it.darts||[]).filter(d=>d&&d.tip&&Number.isFinite(d.tip.x)&&Number.isFinite(d.tip.y)):[];
+const clamp=v=>Math.max(0,Math.min(1,v));
+const tipOnlyDart=d=>({tip:{x:d.tip.x,y:d.tip.y}});
+const DESC={1:'<b>Unified Dart AI:</b> ein einziges Ganzbild-Modell erkennt bis zu 3 Darts gleichzeitig. Der hochauflösende Heatmap-Ausgang (Stride 2, nur 1 Kanal) verbindet den globalen Bildkontext mit präziser lokaler Spitzen-Erkennung. Flights werden nicht mehr erkannt. Die 19-Punkt-Kalibrierung liefert zusätzliche Board-Koordinaten; ungültige Kalibrierungen werden vom Modell-Eingang ausgeschlossen.'};
 const SIZES={1:[128,192,256]},LNAME=['dunkel','mittel','hell'],LICO=['🌑','🌗','☀️'];
+/* ---------- Kamera-Trennung (Kamera 1/2/3) ---------- */
+function camOf(it){
+ if(!it)return 0;
+ const s=String(it.camera||it.cam||'');
+ const m=s.match(/Kamera\s*([123])\b/i)||s.match(/^\s*([123])\s*$/);
+ if(m)return +m[1];
+ const p=String(it.archivePath||it.name||'');
+ const m2=p.match(/Kamera\s*([123])\b/i)||p.match(/[_\-/]([123])[_\-\.]/)||p.match(/kamera([123])/i);
+ if(m2)return +m2[1];
+ return 0;
+}
+function camLabel(it){const c=camOf(it);return c?('Kamera '+c):'Kamera ?'}
+function captureGroupOf(it){
+ const p=String((it&&it.archivePath)||(it&&it.name)||'');
+ const m=p.match(/g0*(\d{1,4})/i);
+ return m?('g'+String(+m[1]).padStart(4,'0')):'';
+}
+
 
 /* ---------- 19 Kalibrierpunkte (wie camera_tablet.html), Board-Einheiten: Doppel-Außenrand = 1 ---------- */
 const ANC=(()=>{const a=[[0,0,'Bullseye (Mitte)']],sc=d=>SECT[(((d/18)|0)+20)%20],P=(d,r,t)=>{const q=(d-90)*Math.PI/180;a.push([r*Math.cos(q),r*Math.sin(q),t])};
  P(9,15.9/170,'Rand Single-Bull, Richtung Draht 20|1');[9,45,81,117,153,189,225,261,297,333].forEach(d=>P(d,1,`Doppel-Außenrand, Draht ${sc(d-9)}|${sc(d+9)}`));[27,81,135,189,243,297,351].forEach(d=>P(d,107/170,`Triple-Außenrand, Draht ${sc(d-9)}|${sc(d+9)}`));return a})();
 
 /* ---------- Heatmap-Dekodierung & Hilfen (auch im Einbau-Code) ---------- */
-function peaks(h,s,ch,thr,n){const r=[];for(let y=0;y<s;y++)for(let x=0;x<s;x++){const v=h[(y*s+x)*2+ch];if(v<thr)continue;let ok=1,sw=0,sx=0,sy=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const X=x+i,Y=y+j;if(X<0||Y<0||X>=s||Y>=s)continue;const w=h[(Y*s+X)*2+ch];if(w>v)ok=0;sw+=w;sx+=w*(X+.5);sy+=w*(Y+.5)}if(ok)r.push({x:sx/sw/s,y:sy/sw/s,v})}r.sort((a,b)=>b.v-a.v);const o=[];for(const p of r)if(o.length<n&&o.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>3/s))o.push(p);return o}
-function pair(T,F){
- // Spitzen und Flights nicht blind nach kürzester Distanz verbinden:
- // nur geometrisch plausible Dart-Längen zulassen und Konfidenz einbeziehen.
- const c=[];T.forEach((t,i)=>F.forEach((f,j)=>{const d=Math.hypot(t.x-f.x,t.y-f.y);if(d>=.025&&d<=.30){const score=Math.abs(Math.log(d/.095))-.22*(t.v||0)-.16*(f.v||0);c.push([score,d,i,j])}}));
- c.sort((a,b)=>a[0]-b[0]);const ui=new Set,uj=new Set,o=[];
- for(const[,d,i,j]of c){if(o.length>=MAXD)break;if(ui.has(i)||uj.has(j))continue;ui.add(i);uj.add(j);o.push({tip:{x:T[i].x,y:T[i].y},flight:{x:F[j].x,y:F[j].y}})}return o
-}
+function peaks(h,s,thr,n){const r=[];for(let y=0;y<s;y++)for(let x=0;x<s;x++){const v=h[y*s+x];if(v<thr)continue;let ok=1,sw=0,sx=0,sy=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const X=x+i,Y=y+j;if(X<0||Y<0||X>=s||Y>=s)continue;const w=h[Y*s+X];if(w>v)ok=0;sw+=w;sx+=w*(X+.5);sy+=w*(Y+.5)}if(ok&&sw>0)r.push({x:sx/sw/s,y:sy/sw/s,v})}r.sort((a,b)=>b.v-a.v);const o=[];for(const p of r)if(o.length<n&&o.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>3/s))o.push(p);return o}
+function tipsFromPeaks(P){return (P||[]).slice(0,MAXD).map(p=>({tip:{x:p.x,y:p.y}}))}
 const hp=(h,x,y)=>{const k=h[6]*x+h[7]*y+1;return[(h[0]*x+h[1]*y+h[2])/k,(h[3]*x+h[4]*y+h[5])/k]};
 /* Zusatzkanäle: Board-Koordinaten (x,y) je Pixel + Kalibrier-Flag; Hc = Homographie Bild(0..1) → Board */
 function calMap(cal,p){if(!cal)return null;if(Array.isArray(cal))return hp(cal,p.x,p.y);const W=cal.width||1,H=cal.height||1,k=cal.k1||0,px={x:p.x*W,y:p.y*H},u=k?Homography.undistort(px,k,W/2,H/2,W):px;return hp(cal.H,u.x/W,u.y/H)}
@@ -878,39 +905,39 @@ function seg(it,p){if(!it.cal)return'';const q=calMap(it.cal,p),r=Math.hypot(q[0
 function mat(A,b,B,c){return{A:[[B[0][0]*A[0][0]+B[0][1]*A[1][0],B[0][0]*A[0][1]+B[0][1]*A[1][1]],[B[1][0]*A[0][0]+B[1][1]*A[1][0],B[1][0]*A[0][1]+B[1][1]*A[1][1]]],b:[B[0][0]*b[0]+B[0][1]*b[1]+c[0],B[1][0]*b[0]+B[1][1]*b[1]+c[1]]}}
 const ap=(T,p)=>[T.A[0][0]*p.x+T.A[0][1]*p.y+T.b[0],T.A[1][0]*p.x+T.A[1][1]*p.y+T.b[1]];
 const inv=(T,q)=>{const[[a,b],[c,d]]=T.A,det=a*d-b*c,x=q[0]-T.b[0],y=q[1]-T.b[1];return{x:(d*x-b*y)/det,y:(-c*x+a*y)/det}};
-function baseT(it,m,tip,fl,jit){
+function baseT(it,m,tip,jit){
  if(m==1)return I;const W=it.img.naturalWidth,H=it.img.naturalHeight;
- const len=Math.hypot((tip.x-fl.x)*W,(tip.y-fl.y)*H);let side=Math.max(len*1.6,.06*Math.max(W,H)),x=(tip.x+fl.x)/2*W,y=(tip.y+fl.y)/2*H;
+ let side=.22*Math.max(W,H),x=tip.x*W,y=tip.y*H;
  if(jit){x+=(Math.random()-.5)*.3*side;y+=(Math.random()-.5)*.3*side;side*=.85+.35*Math.random()}
  const sx=side/W,sy=side/H;return{A:[[1/sx,0],[0,1/sy]],b:[.5-x/W/sx,.5-y/H/sy]}}
 function withAug(T){const r=Math.random,S=$('augs').value==='2',a=S?(r()*2-1)*Math.PI:(r()-.5)*.35,s=S?.7+.6*r():.85+.3*r(),f=r()<.5?-1:1,co=s*Math.cos(a),si=s*Math.sin(a),B=[[f*co,-f*si],[si,co]],q=S?.5:.1,t=[(r()-.5)*q,(r()-.5)*q];
  return mat(T.A,T.b,B,[.5-(B[0][0]+B[0][1])/2+t[0],.5-(B[1][0]+B[1][1])/2+t[1]])}
 function render(it,T,size){tc.width=tc.height=size;const x=tc.getContext('2d'),W=it.img.naturalWidth,H=it.img.naturalHeight,{A,b}=T;
  x.fillStyle='#000';x.fillRect(0,0,size,size);x.setTransform(size*A[0][0]/W,size*A[1][0]/W,size*A[0][1]/H,size*A[1][1]/H,size*b[0],size*b[1]);x.drawImage(it.img,0,0);return tc}
-function heat(tips,fls,hs){const h=new Float32Array(hs*hs*2),sg=1.5;[tips,fls].forEach((P,ch)=>P.forEach(([u,v])=>{const px=u*hs-.5,py=v*hs-.5;
- for(let y=Math.max(0,Math.floor(py-4));y<=Math.min(hs-1,Math.ceil(py+4));y++)for(let x=Math.max(0,Math.floor(px-4));x<=Math.min(hs-1,Math.ceil(px+4));x++){const g=Math.exp(-((x-px)**2+(y-py)**2)/(2*sg*sg)),i=(y*hs+x)*2+ch;if(g>h[i])h[i]=g}}));return h}
+function heat(tips,hs){const h=new Float32Array(hs*hs),sg=1.5;(tips||[]).forEach(([u,v])=>{const px=u*hs-.5,py=v*hs-.5;
+ for(let y=Math.max(0,Math.floor(py-4));y<=Math.min(hs-1,Math.ceil(py+4));y++)for(let x=Math.max(0,Math.floor(px-4));x<=Math.min(hs-1,Math.ceil(px+4));x++){const g=Math.exp(-((x-px)**2+(y-py)**2)/(2*sg*sg)),i=y*hs+x;if(g>h[i])h[i]=g}});return h}
 
 /* ---------- Trainingsdaten (nur TRAIN-Bilder, nie TEST) ---------- */
 function units(m,split){const u=[];ds.filter(i=>i.split===split&&!i.auto&&i.rev).forEach(it=>{const d=done(it);if(m==1)u.push({it});else d.forEach(q=>u.push({it,d:q}))});return u}
-function sample(u,m,size,stride,aug){const it=u.it;let T=baseT(it,m,u.d&&u.d.tip,u.d&&u.d.flight,aug),g=[1,1,1],o=0;
+function sample(u,m,size,stride,aug){const it=u.it;let T=baseT(it,m,u.d&&u.d.tip,aug),g=[1,1,1],o=0;
  if(aug){T=withAug(T);const gb=.7+.6*Math.random();g=[0,0,0].map(()=>gb*(.9+.2*Math.random()));o=(Math.random()-.5)*.2}
- const c=render(it,T,size),L=m==1?done(it):[u.d],P=k=>L.map(q=>ap(T,q[k])),ex={tip:[],flight:[]};
+ const c=render(it,T,size),L=m==1?done(it):[u.d],P=k=>L.map(q=>ap(T,q[k])),ex={tip:[]};
  if(aug&&m==1&&$('cp').checked&&pool.length)for(let n=Math.random()*3|0;n>0;n--)paste(c,size,ex);
  const x=tf.browser.fromPixels(c);
- let tp=P('tip').concat(ex.tip),fl=P('flight').concat(ex.flight),hI=null;const pj=aug?+$('persp').value:0;
- if(pj>0){const S=[[0,0],[size,0],[size,size],[0,size]],R=()=>(Math.random()*2-1)*pj*size,D=S.map(([a,b])=>[a+R(),b+R()]),hF=homog(S,D),mp=p=>hp(hF,p[0]*size,p[1]*size).map(v=>v/size);hI=homog(D,S);tp=tp.map(mp);fl=fl.map(mp)}
+ let tp=P('tip').concat(ex.tip),hI=null;const pj=aug?+$('persp').value:0;
+ if(pj>0){const S=[[0,0],[size,0],[size,size],[0,size]],R=()=>(Math.random()*2-1)*pj*size,D=S.map(([a,b])=>[a+R(),b+R()]),hF=homog(S,D),mp=p=>hp(hF,p[0]*size,p[1]*size).map(v=>v/size);hI=homog(D,S);tp=tp.map(mp)}
  const Hc=it.cal&&it.cal.rms<=.03&&(!aug||Math.random()>.12)?it.cal:null,e=exCh(Hc,size,(a,b)=>{let X=a*size,Y=b*size;if(hI)[X,Y]=hp(hI,X,Y);return inv(T,[X/size,Y/size])});
- return{x,g,o,hI,e,n:aug,h:heat(tp,fl,size/stride)}}
-function paste(c,size,ex){const q=pool[Math.random()*pool.length|0],it=q.it,W=it.img.naturalWidth,H=it.img.naturalHeight,t=q.d.tip,f=q.d.flight,
- len=Math.hypot((t.x-f.x)*W,(t.y-f.y)*H),side=Math.max(len*1.6,.06*Math.max(W,H))*1.2,mx=(t.x+f.x)/2*W,my=(t.y+f.y)/2*H,
+ return{x,g,o,hI,e,n:aug,h:heat(tp,size/stride)}}
+function paste(c,size,ex){const q=pool[Math.random()*pool.length|0],it=q.it,W=it.img.naturalWidth,H=it.img.naturalHeight,t=q.d.tip,
+ side=.18*Math.max(W,H)*1.2,mx=t.x*W,my=t.y*H,
  a=Math.random()*6.283,k=size/Math.sqrt(W*H)*(.8+.4*Math.random()),dx=size*(.12+.76*Math.random()),dy=size*(.12+.76*Math.random()),x=c.getContext('2d');
  x.save();x.setTransform(1,0,0,1,0,0);x.translate(dx,dy);x.rotate(a);x.scale(k,k);x.translate(-mx,-my);x.beginPath();x.arc(mx,my,side/2,0,7);x.clip();x.drawImage(it.img,0,0);x.restore();
  const tr=p=>{const X=(p.x*W-mx)*k,Y=(p.y*H-my)*k;return[(dx+X*Math.cos(a)-Y*Math.sin(a))/size,(dy+X*Math.sin(a)+Y*Math.cos(a))/size]};
- ex.tip.push(tr(t));ex.flight.push(tr(f))}
+ ex.tip.push(tr(t))}
 function pack(S,hs){const B=S.length,xs=tf.tidy(()=>{let x=tf.stack(S.map(s=>s.x)).toFloat().div(255);const z=x.shape[1];if(S.some(s=>s.hI))x=tf.image.transform(x,tf.tensor2d(S.map(s=>s.hI||[1,0,0,0,1,0,0,0]),[B,8]),'bilinear','constant',0);
  x=x.mul(tf.tensor(S.flatMap(s=>s.g),[B,1,1,3])).add(tf.tensor4d(S.map(s=>s.o),[B,1,1,1]));if(S[0].n)x=x.add(tf.randomNormal(x.shape,0,.02));x=x.clipByValue(0,1);
  const E=new Float32Array(B*z*z*3);S.forEach((s,i)=>E.set(s.e,i*z*z*3));return tf.concat([x,tf.tensor4d(E,[B,z,z,3])],3)});
- S.forEach(s=>s.x.dispose());const a=new Float32Array(B*hs*hs*2);S.forEach((s,i)=>a.set(s.h,i*hs*hs*2));return{xs,ys:tf.tensor4d(a,[B,hs,hs,2])}}
+ S.forEach(s=>s.x.dispose());const a=new Float32Array(B*hs*hs);S.forEach((s,i)=>a.set(s.h,i*hs*hs));return{xs,ys:tf.tensor4d(a,[B,hs,hs,1])}}
 
 /* ---------- Modell ---------- */
 // CenterNet-artiger Heatmap-Focal-Loss: wenige positive Peak-Pixel werden
@@ -926,7 +953,7 @@ function build(size,pools,lr){const i=tf.input({shape:[size,size,6]});let x=i;
  const c=f=>{x=tf.layers.conv2d({filters:f,kernelSize:3,padding:'same',activation:'relu'}).apply(x)},p=()=>{x=tf.layers.maxPooling2d({poolSize:2}).apply(x)};
  c(16);p();c(32);if(pools>1)p();c(48);c(48);const f=x;
  p();c(64);c(64);c(64);x=tf.layers.upSampling2d({size:[2,2]}).apply(x);x=tf.layers.concatenate().apply([x,f]);c(48);c(32); // globaler Kontext plus hochaufgelöster Decoder (Stride 2)
- const o=tf.layers.conv2d({filters:2,kernelSize:1,padding:'same',activation:'sigmoid'}).apply(x),m=tf.model({inputs:i,outputs:o});
+ const o=tf.layers.conv2d({filters:1,kernelSize:1,padding:'same',activation:'sigmoid'}).apply(x),m=tf.model({inputs:i,outputs:o});
  m.compile({optimizer:tf.train.adam(lr),loss:wLoss});return m}
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}};
 function chart(){const c=$('chart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);const all=[...hist.t,...hist.v.filter(v=>v!=null)];if(!all.length)return;const mx=Math.max(...all),n=hist.t.length;
@@ -968,9 +995,9 @@ async function trainModel(m,size){
 $('b-train').onclick=()=>trainModel(1,+$('size').value);
 $('b-stop').onclick=()=>{stopF=true};
 
-/* ---------- Interaktive Heatmap-Ansicht: zwei getrennte große Karten ---------- */
-let lastHeat=null,heatMode='both';
-const hm=$('heat-modal'),heatCanvases=[$('heat-tip-canvas'),$('heat-flight-canvas')],heatContexts=heatCanvases.map(c=>c.getContext('2d'));
+/* ---------- Interaktive Spitzen-Heatmap (nur Spitze, 1 Kanal) ---------- */
+let lastHeat=null,heatMode='tip';
+const hm=$('heat-modal'),heatCanvases=[$('heat-tip-canvas')],heatContexts=heatCanvases.map(c=>c.getContext('2d'));
 function heatRGB(v,palette){
  v=clamp(v);
  if(palette==='gray')return [Math.round(v*255),Math.round(v*255),Math.round(v*255)];
@@ -984,38 +1011,35 @@ function heatRGB(v,palette){
 function paintHeat(){
  if(!lastHeat)return;
  const {it,d,hs}=lastHeat,W=it.img.naturalWidth,H=it.img.naturalHeight,alpha=+$('heat-alpha').value/100,palette=$('heat-palette').value;
- [0,1].forEach(ch=>{
-  const panel=$(ch===0?'heat-tip-panel':'heat-flight-panel'),canvas=heatCanvases[ch],ctx=heatContexts[ch];
-  panel.style.display=heatMode==='both'||heatMode===(ch===0?'tip':'flight')?'flex':'none';
-  if(panel.style.display==='none')return;
-  canvas.width=W;canvas.height=H;ctx.clearRect(0,0,W,H);ctx.drawImage(it.img,0,0,W,H);
-  const off=document.createElement('canvas');off.width=hs;off.height=hs;
-  const ox=off.getContext('2d'),im=ox.createImageData(hs,hs);
-  for(let y=0;y<hs;y++)for(let x=0;x<hs;x++){
-   const v=clamp(d[(y*hs+x)*2+ch]),k=(y*hs+x)*4;
-   if(v<.035)continue;
-   const [r,g,b]=heatRGB(v,palette);
-   im.data[k]=r;im.data[k+1]=g;im.data[k+2]=b;im.data[k+3]=Math.round(alpha*Math.pow(v,1.15)*230);
-  }
-  ox.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(off,0,0,W,H);
-  const ps=peaks(d,hs,ch,.12,MAXD);
-  if($('heat-numbers').checked)ps.forEach((q,i)=>{
-   const x=q.x*W,y=q.y*H,label=(ch===0?'S':'F')+(i+1)+'  '+Math.round(q.v*100)+'%';
-   const radius=Math.max(12,W/95),font=Math.max(14,W/58);
-   ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
-   ctx.fillStyle=ch===0?'#e03131':'#1971c2';ctx.globalAlpha=.94;ctx.fill();ctx.globalAlpha=1;
-   ctx.lineWidth=Math.max(2,W/450);ctx.strokeStyle='#fff';ctx.stroke();
-   ctx.font=`800 ${font}px system-ui`;ctx.lineJoin='round';ctx.lineWidth=Math.max(3,W/350);
-   ctx.strokeStyle='#080b12';ctx.strokeText(label,x+radius+5,y-font*.35);
-   ctx.fillStyle='#fff';ctx.fillText(label,x+radius+5,y-font*.35);
-  });
+ const panel=$('heat-tip-panel'),canvas=heatCanvases[0],ctx=heatContexts[0];
+ panel.style.display='flex';
+ canvas.width=W;canvas.height=H;ctx.clearRect(0,0,W,H);ctx.drawImage(it.img,0,0,W,H);
+ const off=document.createElement('canvas');off.width=hs;off.height=hs;
+ const ox=off.getContext('2d'),im=ox.createImageData(hs,hs);
+ for(let y=0;y<hs;y++)for(let x=0;x<hs;x++){
+  const v=clamp(d[y*hs+x]),k=(y*hs+x)*4;
+  if(v<.035)continue;
+  const [r,g,b]=heatRGB(v,palette);
+  im.data[k]=r;im.data[k+1]=g;im.data[k+2]=b;im.data[k+3]=Math.round(alpha*Math.pow(v,1.15)*230);
+ }
+ ox.putImageData(im,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(off,0,0,W,H);
+ const ps=peaks(d,hs,.12,MAXD);
+ if($('heat-numbers').checked)ps.forEach((q,i)=>{
+  const x=q.x*W,y=q.y*H,label='S'+(i+1)+'  '+Math.round(q.v*100)+'%';
+  const radius=Math.max(12,W/95),font=Math.max(14,W/58);
+  ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);
+  ctx.fillStyle='#e03131';ctx.globalAlpha=.94;ctx.fill();ctx.globalAlpha=1;
+  ctx.lineWidth=Math.max(2,W/450);ctx.strokeStyle='#fff';ctx.stroke();
+  ctx.font=`800 ${font}px system-ui`;ctx.lineJoin='round';ctx.lineWidth=Math.max(3,W/350);
+  ctx.strokeStyle='#080b12';ctx.strokeText(label,x+radius+5,y-font*.35);
+  ctx.fillStyle='#fff';ctx.fillText(label,x+radius+5,y-font*.35);
  });
 }
 function openHeat(){
  const it=ds[cur];if(!it)return log('Bitte zuerst ein Bild auswählen.');
  if(!nets[1])return log('Bitte zuerst das Unified-Dart-AI-Modell trainieren oder laden.');
- $('b-heat').disabled=true;log('Berechne beide Heatmaps …');
- runNet(1,it,I).then(o=>{lastHeat={it,d:o.d,hs:o.hs};hm.classList.add('open');document.body.style.overflow='hidden';paintHeat();log('Zwei getrennte Heatmaps berechnet. Zahlen zeigen die stärksten Aktivierungspunkte.')})
+ $('b-heat').disabled=true;log('Berechne die Spitzen-Heatmap …');
+ runNet(1,it,I).then(o=>{lastHeat={it,d:o.d,hs:o.hs};hm.classList.add('open');document.body.style.overflow='hidden';paintHeat();log('Spitzen-Heatmap berechnet. Zahlen zeigen die stärksten Aktivierungspunkte.')})
  .catch(e=>log('Heatmap-Fehler: '+e.message)).finally(()=>$('b-heat').disabled=false)
 }
 function closeHeat(){hm.classList.remove('open');document.body.style.overflow=''}
@@ -1029,28 +1053,29 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&hm.classList.contains('open'
 /* ---------- Inferenz ---------- */
 async function runNet(m,it,T){const{net,size,stride}=nets[m],c=render(it,T,size),ex=net.inputs[0].shape[3]==6?tf.tensor4d(exCh(it.cal,size,(u,v)=>inv(T,[u,v])),[1,size,size,3]):null;
  const h=tf.tidy(()=>{let x=tf.browser.fromPixels(c).toFloat().div(255).expandDims(0);if(ex)x=tf.concat([x,ex],3);return net.predict(x)}),d=await h.data();h.dispose();if(ex)ex.dispose();return{d,hs:size/stride}}
-async function pipeline(it){if(!nets[1])return done(it).map(d=>({tip:{...d.tip},flight:{...d.flight}}));
+async function pipeline(it){if(!nets[1])return done(it).map(tipOnlyDart);
  const o=await runNet(1,it,I),th=+$('thr').value;
- return pair(peaks(o.d,o.hs,0,th,MAXD),peaks(o.d,o.hs,1,th,MAXD))}
+ return tipsFromPeaks(peaks(o.d,o.hs,th,MAXD))}
 $('b-pred').onclick=async()=>{const it=ds[cur];if(!it||!nets[1])return;
  it.preds=await pipeline(it);log(`${it.preds.length} Dart(s) mit Unified Dart AI erkannt.`);draw()};
-$('b-take').onclick=()=>{const it=ds[cur];if(it&&it.preds&&it.preds.length){it.darts=it.preds.slice(0,MAXD).map(p=>({tip:{...p.tip},flight:{...p.flight}}));it.preds=[];it.auto=true;updateUI();log('Vorschlag übernommen – prüfen/korrigieren, dann ✔ Geprüft.')}};
+$('b-take').onclick=()=>{const it=ds[cur];if(it&&it.preds&&it.preds.length){it.darts=it.preds.slice(0,MAXD).map(tipOnlyDart);it.preds=[];it.auto=true;updateUI();log('Vorschlag übernommen – prüfen/korrigieren, dann ✔ Geprüft.')}};
 $('b-eval').onclick=async()=>{if(!nets[1])return;let items=ds.filter(i=>i.split==='val'&&!i.auto&&i.rev);
  if(!items.length)return log('Keine bestätigten TEST-Bilder. Bilder als TEST markieren, annotieren und mit „Geprüft“ bestätigen.');
- let gt=0,hit=0,fp=0,flightHit=0;const tipErr=[],flightErr=[],boardErr=[],by=[0,1,2].map(()=>({g:0,h:0}));
- for(const it of items){const W=it.img.naturalWidth,H=it.img.naturalHeight,P=await pipeline(it),used=new Set,bc=by[it.lc],tol=.02*Math.max(W,H);it.lastEval={miss:0,tipError:0};
-  for(const g of done(it)){gt++;bc.g++;let b=-1,bd=1e9;P.forEach((p,i)=>{const e=Math.hypot((p.tip.x-g.tip.x)*W,(p.tip.y-g.tip.y)*H);if(!used.has(i)&&e<bd){bd=e;b=i}});
-   if(b>=0&&bd<tol){used.add(b);hit++;bc.h++;tipErr.push(bd);const fe=Math.hypot((P[b].flight.x-g.flight.x)*W,(P[b].flight.y-g.flight.y)*H);flightErr.push(fe);if(fe<tol)flightHit++;
+ let gt=0,hit=0,fp=0;const tipErr=[],boardErr=[],by=[0,1,2].map(()=>({g:0,h:0})),byCam=[0,1,2,3].map(()=>({g:0,h:0}));
+ for(const it of items){const W=it.img.naturalWidth,H=it.img.naturalHeight,P=await pipeline(it),used=new Set,bc=by[it.lc],camBc=byCam[camOf(it)||0],tol=.02*Math.max(W,H);it.lastEval={miss:0,tipError:0};
+  for(const g of done(it)){gt++;bc.g++;camBc.g++;let b=-1,bd=1e9;P.forEach((p,i)=>{const e=Math.hypot((p.tip.x-g.tip.x)*W,(p.tip.y-g.tip.y)*H);if(!used.has(i)&&e<bd){bd=e;b=i}});
+   if(b>=0&&bd<tol){used.add(b);hit++;bc.h++;camBc.h++;tipErr.push(bd);
     if(it.cal){const a=calMap(it.cal,P[b].tip),z=calMap(it.cal,g.tip);boardErr.push(Math.hypot(a[0]-z[0],a[1]-z[1])*170)}
    }else{it.lastEval.miss++;it.hardScore=Math.min(8,(it.hardScore||0)+2)}
   }
   fp+=P.length-used.size;const avg=tipErr.slice(-Math.max(1,hit)).reduce((a,b)=>a+b,0)/Math.max(1,Math.min(hit,done(it).length));if(Number.isFinite(avg))it.lastEval.tipError=avg;
  }
  const fn=gt-hit,prec=hit/Math.max(1,hit+fp),rec=hit/Math.max(1,hit+fn),f1=2*prec*rec/Math.max(1e-9,prec+rec),mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0,median=a=>{if(!a.length)return 0;const b=a.slice().sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
- $('ev-prec').textContent=(100*prec).toFixed(1)+'%';$('ev-rec').textContent=(100*rec).toFixed(1)+'%';$('ev-f1').textContent=(100*f1).toFixed(1)+'%';$('ev-fp').textContent=String(fp);$('ev-flight').textContent=(100*flightHit/Math.max(1,hit)).toFixed(1)+'%';
- $('eval-note').textContent=`${items.length} bestätigte TEST-Bilder · ${gt} echte Darts · ${hit} Spitzen-Treffer · ${fn} übersehen · Flight-Treffer ${flightHit}/${hit} · Spitzenfehler Ø ${mean(tipErr).toFixed(1)} px / Median ${median(tipErr).toFixed(1)} px · Flightfehler Ø ${mean(flightErr).toFixed(1)} px / Median ${median(flightErr).toFixed(1)} px. Treffergrenze: 2 % der längeren Bildseite${boardErr.length?` · kalibrierter Spitzenfehler Ø ${mean(boardErr).toFixed(1)} mm`:''}. Fehlende Darts werden als schwierige Trainingsbeispiele höher gewichtet.`;
- log(`TEST: Precision ${(100*prec).toFixed(1)} %, Recall ${(100*rec).toFixed(1)} %, F1 ${(100*f1).toFixed(1)} %, Flight-Treffer ${(100*flightHit/Math.max(1,hit)).toFixed(1)} %, ${fp} Fehlalarme, ${fn} übersehene Darts. Ø Spitzenfehler ${mean(tipErr).toFixed(1)} px.`);
+ $('ev-prec').textContent=(100*prec).toFixed(1)+'%';$('ev-rec').textContent=(100*rec).toFixed(1)+'%';$('ev-f1').textContent=(100*f1).toFixed(1)+'%';$('ev-fp').textContent=String(fp);$('ev-flight').textContent=hit+'/'+gt;
+ $('eval-note').textContent=`${items.length} bestätigte TEST-Bilder · ${gt} echte Darts · ${hit} Spitzen-Treffer · ${fn} übersehen · Spitzenfehler Ø ${mean(tipErr).toFixed(1)} px / Median ${median(tipErr).toFixed(1)} px${boardErr.length?` · kalibrierter Spitzenfehler Ø ${mean(boardErr).toFixed(1)} mm`:''}. Treffergrenze: 2 % der längeren Bildseite. Fehlende Darts werden als schwierige Trainingsbeispiele höher gewichtet.`;
+ log(`TEST: Precision ${(100*prec).toFixed(1)} %, Recall ${(100*rec).toFixed(1)} %, F1 ${(100*f1).toFixed(1)} %, ${fp} Fehlalarme, ${fn} übersehene Darts. Ø Spitzenfehler ${mean(tipErr).toFixed(1)} px.`);
  by.forEach((v,i)=>v.g&&log(`   ${LICO[i]} ${LNAME[i]}: ${v.h}/${v.g} Treffer`));
+ byCam.forEach((v,i)=>{if(v.g)log(`   Kamera ${i||'?'}: ${v.h}/${v.g} Spitzen-Treffer`)});
 };
 
 /* ---------- Export / Import Modell ---------- */
@@ -1063,7 +1088,7 @@ $('i-mod').onchange=async e=>{const f=[...e.target.files];e.target.value='';cons
   if(nets[active])nets[active].net.dispose();nets[active]={net,size,stride};log(`Modell geladen (${size}×${size}×${net.inputs[0].shape[3]}, Stride ${stride}) für Unified Dart AI.`);updateUI()}
  catch(err){log('Modellfehler: '+err.message)}};
 $('b-snip').onclick=()=>{const s=$('snip'),n=nets[1],nm='unified-dart-ai',sz=n?n.size:256;
- s.value=`// TF.js einbinden, Dateien ${nm}.json + ${nm}.weights.bin neben die HTML legen.\n// Modell-Eingabe: ${sz}x${sz}x6 = RGB/255 + 3 Board-Koordinaten-Kanäle (Ganzbild gestaucht, Unified Dart AI).\n// Hc = Homographie Bild(0..1)->Board aus der 19-Punkt-Kalibrierung (8 Werte, siehe JSON-Export "cal.H"), oder null.\nconst M=await tf.loadLayersModel('${nm}.json');\nconst hp=${hp};\n${peaks}\n${pair}\n${exCh}\nfunction detect(source,Hc=null,size=${sz},thr=.3){\n const c=document.createElement('canvas');c.width=c.height=size;c.getContext('2d').drawImage(source,0,0,size,size);\n const ex=tf.tensor4d(exCh(Hc,size,(u,v)=>({x:u,y:v})),[1,size,size,3]);\n const h=tf.tidy(()=>M.predict(tf.concat([tf.browser.fromPixels(c).toFloat().div(255).expandDims(0),ex],3)).dataSync());ex.dispose();\n const s=Math.sqrt(h.length/2);return pair(peaks(h,s,0,thr,3),peaks(h,s,1,thr,3)); // normiert 0..1\n}`;
+ s.value=`// TF.js einbinden, Dateien ${nm}.json + ${nm}.weights.bin neben die HTML legen.\n// Modell-Eingabe: ${sz}x${sz}x6 = RGB/255 + 3 Board-Koordinaten-Kanäle (Ganzbild gestaucht, Unified Dart AI).\n// Hc = Homographie Bild(0..1)->Board aus der 19-Punkt-Kalibrierung (8 Werte, siehe JSON-Export "cal.H"), oder null.\nconst M=await tf.loadLayersModel('${nm}.json');\nconst hp=${hp};\n${peaks}\n${tipsFromPeaks}\n${exCh}\nfunction detect(source,Hc=null,size=${sz},thr=.3){\n const c=document.createElement('canvas');c.width=c.height=size;c.getContext('2d').drawImage(source,0,0,size,size);\n const ex=tf.tensor4d(exCh(Hc,size,(u,v)=>({x:u,y:v})),[1,size,size,3]);\n const h=tf.tidy(()=>M.predict(tf.concat([tf.browser.fromPixels(c).toFloat().div(255).expandDims(0),ex],3)).dataSync());ex.dispose();\n const s=Math.sqrt(h.length);return tipsFromPeaks(peaks(h,s,thr,3)); // normiert 0..1, nur Spitzen\n}`;
  s.hidden=false;s.select();navigator.clipboard&&navigator.clipboard.writeText(s.value).catch(()=>{});log('Einbau-Code kopiert.')};
 
 /* ---------- Mathematische Dart-Erkennung (wie camera_tablet: Differenz zum leeren Board) ---------- */
@@ -1076,8 +1101,8 @@ function blobDart(px,w,h,cen){const n=px.length;let mx=0,my=0;for(const p of px)
  const th=.5*Math.atan2(2*c,a-b),ux=Math.cos(th),uy=Math.sin(th);let t0=1e9,t1=-1e9;const ts=px.map(p=>{const t=(p%w-mx)*ux+((p/w|0)-my)*uy;if(t<t0)t0=t;if(t>t1)t1=t;return t}),L=t1-t0;if(L<4)return null;
  const nb=6,k=new Array(nb).fill(0);ts.forEach(t=>k[Math.min(nb-1,(nb*(t-t0)/L)|0)]++);const lo=(k[0]+k[1])/2,hi=(k[nb-1]+k[nb-2])/2;let tipMin=lo<hi;
  if(cen&&Math.max(lo,hi)<1.4*Math.min(lo,hi))tipMin=Math.hypot(mx+ux*t0-cen[0],my+uy*t0-cen[1])<Math.hypot(mx+ux*t1-cen[0],my+uy*t1-cen[1]);
- const tT=tipMin?t0:t1,tF=tipMin?t1:t0;let fx=0,fy=0,fn=0;px.forEach((p,i)=>{if(Math.abs(ts[i]-tF)<=.3*L){fx+=p%w;fy+=p/w|0;fn++}});
- return{tip:{x:(mx+ux*tT+.5)/w,y:(my+uy*tT+.5)/h},flight:{x:(fx/fn+.5)/w,y:(fy/fn+.5)/h}}}
+ const tT=tipMin?t0:t1;
+ return{tip:{x:(mx+ux*tT+.5)/w,y:(my+uy*tT+.5)/h}}}
 function mathDetect(it){const R=refs[it.key];if(!R)return null;const a=it.g.g,b=R.g,N=a.length,w=it.g.w,h=it.g.h,hist=new Uint32Array(511);
  for(let i=0;i<N;i++)hist[a[i]-b[i]+255]++;let med=0,acc=0;for(let k=0;k<511;k++){acc+=hist[k];if(acc*2>=N){med=k-255;break}}
  const mh=new Uint32Array(256);for(let k=0;k<511;k++)mh[Math.min(255,Math.abs(k-255-med))]+=hist[k];let mad=0;acc=0;for(let k=0;k<256;k++){acc+=mh[k];if(acc*2>=N){mad=k;break}}
@@ -1114,7 +1139,7 @@ function cleanDataset(){
   const it=ds[i];
   for(let j=0;j<it.darts.length;j++){
    const d=it.darts[j],valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
-   if(!valid(d.tip)||!valid(d.flight)||Math.hypot(d.tip.x-d.flight.x,d.tip.y-d.flight.y)<.002){it.darts.splice(j--,1);bad++}
+   if(!d||!valid(d.tip)){it.darts.splice(j--,1);bad++}else d.flight=undefined;
   }
   if(it.darts.length>MAXD){bad+=it.darts.length-MAXD;it.darts=it.darts.slice(0,MAXD)}
   if(it.sig){
@@ -1134,7 +1159,8 @@ function annList(){
  return ds.filter(d=>d.rev||d.auto||done(d).length||d.cal).map(d=>({
   path:d.archivePath||`images/${d.split==='val'?'val':'train'}/${d.name}`,
   name:d.name,split:d.split,auto:!!d.auto,rev:!!d.rev,
-  darts:(d.darts||[]).map(q=>({tip:q.tip&&{x:q.tip.x,y:q.tip.y},flight:q.flight&&{x:q.flight.x,y:q.flight.y}})),
+  camera:camOf(d)?('Kamera '+camOf(d)):null,captureGroup:captureGroupOf(d)||null,
+  darts:(d.darts||[]).filter(q=>q&&q.tip).map(q=>({tip:{x:q.tip.x,y:q.tip.y}})),
   cal:d.cal&&{pts:d.cal.pts,H:d.cal.H,rms:d.cal.rms}
  }));
 }
@@ -1148,9 +1174,10 @@ function applyAnn(list){
   if(!it)it=ds.find(d=>d.name===a.name&&!d._annApplied);
   if(!it){miss++;continue}
   const incoming=Array.isArray(a.darts)?a.darts:[];
-  const valid=incoming.slice(0,MAXD).filter(q=>q&&q.tip&&q.flight&&
-   [q.tip.x,q.tip.y,q.flight.x,q.flight.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1));
-  it.darts=valid.map(q=>({tip:{x:q.tip.x,y:q.tip.y},flight:{x:q.flight.x,y:q.flight.y}}));
+  const valid=incoming.slice(0,MAXD).filter(q=>q&&q.tip&&
+   [q.tip.x,q.tip.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1));
+  it.darts=valid.map(q=>({tip:{x:q.tip.x,y:q.tip.y}}));
+  if(a.camera)it.camera=a.camera;else{const c=camOf({archivePath:ap,name:a.name});if(c)it.camera='Kamera '+c}
   it.split=a.split==='val'?'val':a.split==='train'?'train':it.split;
   it.auto=!!a.auto;it.rev=!!a.rev||(!it.auto&&valid.length>0);
   if(a.cal&&Array.isArray(a.cal.pts)&&a.cal.pts.length===19){
@@ -1166,11 +1193,12 @@ function auditDataset(){
  let badAnn=0,odd=0,badCal=0,good=0,train=0,val=0,unlabelled=0;const issues=[];
  ds.forEach(it=>{const darts=done(it);if(!it.rev||it.auto)unlabelled++;
   if(darts.length>MAXD){badAnn++;issues.push(`${it.name}: mehr als ${MAXD} Darts`)}
-  darts.forEach((d,i)=>{const dist=Math.hypot((d.tip.x-d.flight.x)*it.img.naturalWidth,(d.tip.y-d.flight.y)*it.img.naturalHeight);if(dist<8||dist>.42*Math.max(it.img.naturalWidth,it.img.naturalHeight)){odd++;issues.push(`${it.name}: Dart ${i+1} hat ungewöhnlichen Spitzen–Flight-Abstand (${dist.toFixed(0)} px)`)} });
+  darts.forEach((d,i)=>{const tx=d.tip.x*it.img.naturalWidth,ty=d.tip.y*it.img.naturalHeight;if(tx<2||ty<2||tx>it.img.naturalWidth-2||ty>it.img.naturalHeight-2){odd++;issues.push(`${it.name}: Dart ${i+1} Spitze liegt am Bildrand (${tx.toFixed(0)}, ${ty.toFixed(0)} px)`)} });
   if(it.calWarning){badCal++;issues.push(`${it.name}: ${it.calWarning}`)}else if(it.cal&&it.cal.rms>.03){badCal++;issues.push(`${it.name}: Kalibrierfehler ${it.cal.rms.toFixed(3)}`)}else if(it.cal)good++;
   if(it.rev&&!it.auto&&darts.length){if(it.split==='val')val++;else train++}
  });
- log(`DATEN-CHECK: ${ds.length} Bilder · ${train} bestätigte TRAIN · ${val} bestätigte TEST · ${unlabelled} ungeprüft/ohne bestätigte Darts · ${odd} auffällige Dart-Geometrien · ${badCal} schlechte Kalibrierungen · ${good} brauchbare Kalibrierungen.`);
+ log(`DATEN-CHECK: ${ds.length} Bilder · ${train} bestätigte TRAIN · ${val} bestätigte TEST · ${unlabelled} ungeprüft/ohne bestätigte Darts · ${odd} auffällige Spitzen (Bildrand) · ${badCal} schlechte Kalibrierungen · ${good} brauchbare Kalibrierungen.`);
+ [1,2,3,0].forEach(c=>{const n=ds.filter(d=>camOf(d)===c).length;if(n)log(`   Kamera ${c||'?'}: ${n} Bild(er) · ${ds.filter(d=>camOf(d)===c&&d.rev&&!d.auto).length} geprüft`)})
  issues.slice(0,20).forEach(x=>log('⚠️ '+x));
  if(!issues.length)log('Keine offensichtlichen Annotations-/Kalibrierungsprobleme gefunden.');
  if(val<8)log('Empfehlung: TEST um unabhängige Aufnahmen verschiedener Perspektiven und Boards erweitern.');
@@ -1189,7 +1217,7 @@ $('i-zip').onchange=async e=>{
    if(!/\.(jpe?g|png|webp|bmp)$/i.test(p))continue;
    const blob=await E.async('blob'),added=await addImg(URL.createObjectURL(blob),p.split('/').pop(),/(^|\/)(val|test)(\/|$)/i.test(p)?'val':'train');
    if(added){
-    const it=ds[ds.length-1];it.archivePath=p.replace(/\\/g,'/');it.sourceType=blob.type||'image/jpeg';n++;
+    const it=ds[ds.length-1];it.archivePath=p.replace(/\\/g,'/');it.sourceType=blob.type||'image/jpeg';{const c=camOf(it);if(c)it.camera='Kamera '+c}n++;
    }
   }
   let a={count:0,missing:0};
@@ -1214,7 +1242,8 @@ $('b-ezip').onclick=async()=>{
   const manifest=[];
   for(const it of ds){
    const ext=(it.name.match(/\.(jpe?g|png|webp|bmp)$/i)||[])[0]||'.jpg';
-   const path=`images/${it.split==='val'?'val':'train'}/${String(manifest.length+1).padStart(5,'0')}_${it.name.replace(/[\\\\/:*?"<>|]/g,'_')}`;
+   const camDir=camOf(it)?('Kamera'+camOf(it)+'/'):'ohneKamera/';
+const path=`images/${it.split==='val'?'val':'train'}/${camDir}${String(manifest.length+1).padStart(5,'0')}_${it.name.replace(/[\\\\/:*?"<>|]/g,'_')}`;
    const blob=await new Promise((resolve,reject)=>{
     if(it.img.src.startsWith('blob:')||it.img.src.startsWith('data:')){
      fetch(it.img.src).then(r=>r.blob()).then(resolve,reject);
@@ -1225,17 +1254,19 @@ $('b-ezip').onclick=async()=>{
    });
    z.file(path,blob);
    manifest.push({path,name:it.name,split:it.split,auto:!!it.auto,rev:!!it.rev,
-    darts:(it.darts||[]).map(q=>({tip:q.tip&&{x:q.tip.x,y:q.tip.y},flight:q.flight&&{x:q.flight.x,y:q.flight.y}})),
+    camera:camOf(it)?('Kamera '+camOf(it)):null,captureGroup:captureGroupOf(it)||null,
+    darts:(it.darts||[]).filter(q=>q&&q.tip).map(q=>({tip:{x:q.tip.x,y:q.tip.y}})),
     cal:it.cal&&{pts:it.cal.pts,H:it.cal.H,rms:it.cal.rms}});
   }
   z.file('annotations.json',JSON.stringify({format:'dart-ai-annotations',version:2,annotations:manifest},null,2));
-  z.file('README.txt','Dart AI Trainer Dataset\\nBilder liegen unter images/train bzw. images/val.\\nannotations.json enthält Pfad, Split, geprüfte Annotationen und Kalibrierung.\\nKoordinaten x/y sind normalisiert (0 bis 1), Ursprung links oben.\\n');
+   z.file('README.txt','Dart AI Trainer Dataset (TIP-ONLY, 3 Kameras getrennt)\nBilder liegen unter images/train bzw. images/val, getrennt nach Kamera: Kamera1/ Kamera2/ Kamera3/ (ohneKamera/ falls nicht erkannt).\nannotations.json enthält Pfad, Split, camera, captureGroup, nur Spitzen (tip) und Kalibrierung. Flights werden nicht mehr gespeichert.\nKoordinaten x/y sind normalisiert (0 bis 1), Ursprung links oben.\n');
   dl(await z.generateAsync({type:'blob'}),`dart-dataset-${Date.now()}.zip`);
   log(`ZIP exportiert: ${manifest.length} Bilder mit passgenauen Annotationen.`);
  }catch(err){log('ZIP-Exportfehler: '+err.message)}
 };
 function captureGroups(items, threshold=4.0){
- // Nahezu gleiche Aufnahmen derselben Bildgröße bleiben immer im selben Split.
+ // Nahezu gleiche Aufnahmen derselben Bildgröße UND gleiche Dateigruppe (gXXXX = alle 3 Kameras einer Aufnahme)
+ // bleiben immer im selben Split – so gibt es kein Cross-Kamera-Leakage.
  const groups=[],seen=new Set();
  for(let i=0;i<items.length;i++){
   if(seen.has(i))continue;
@@ -1244,7 +1275,8 @@ function captureGroups(items, threshold=4.0){
    const k=stack.pop(),it=items[k];g.push(it);
    for(let j=0;j<items.length;j++){
     if(seen.has(j)||items[j].key!==it.key)continue;
-    if(signatureDistance(it.sig,items[j].sig)<=threshold){seen.add(j);stack.push(j)}
+    const sameFileGroup=captureGroupOf(it)&&captureGroupOf(it)===captureGroupOf(items[j]);
+    if(sameFileGroup||signatureDistance(it.sig,items[j].sig)<=threshold){seen.add(j);stack.push(j)}
    }
   }
   groups.push(g);
@@ -1269,8 +1301,8 @@ $('b-split').onclick=splitByCaptureGroups;
 function lightClasses(){const n=ds.length,s=ds.map(d=>d.mu).sort((a,b)=>a-b),t1=s[Math.floor(n/3)],t2=s[Math.floor(2*n/3)];ds.forEach(d=>{d.lc=n<3?1:d.mu<t1?0:d.mu<t2?1:2})}
 
 /* ---------- Annotation UI ---------- */
-function setTool(t){tool=t;$('m-tip').classList.toggle('on',t=='tip');$('m-fl').classList.toggle('on',t=='flight')}
-$('m-tip').onclick=()=>setTool('tip');$('m-fl').onclick=()=>setTool('flight');
+function setTool(t){tool='tip';const b=$('m-tip');if(b)b.classList.add('on')}
+$('m-tip').onclick=()=>setTool('tip');
 $('s-tr').onclick=()=>{if(ds[cur]){ds[cur].split='train';updateUI()}};$('s-va').onclick=()=>{if(ds[cur]){ds[cur].split='val';updateUI()}};
 $('b-clr').onclick=()=>{if(ds[cur]){ds[cur].darts=[];ds[cur].preds=[];updateUI()}};
 $('b-prev').onclick=()=>{if(cur>0){cur--;updateUI()}};$('b-next').onclick=()=>{if(cur<ds.length-1){cur++;updateUI()}};
@@ -1285,11 +1317,10 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.t
 cnv.onpointerdown=e=>{if(cur<0)return;const r=cnv.getBoundingClientRect(),x=clamp((e.clientX-r.left)/r.width),y=clamp((e.clientY-r.top)/r.height),it=ds[cur];
  if(calMode){calPts.push({x,y});if(calPts.length==19){try{it.cal=fitCal(calPts,it.img.naturalWidth,it.img.naturalHeight);log(`19-Punkt-Kalibrierung fertig · RMS ${(it.cal.rms*170/91).toFixed(2)} mm · verworfene Ausreißer: ${it.cal.dropped.length}.`)}catch(err){log(err.message)}calMode=false;calPts=[]}updateUI();return}
  if(calEdit&&it.cal){let b=-1,bd=14;it.cal.pts.forEach((p,i)=>{const q=Math.hypot((p.x-x)*r.width,(p.y-y)*r.height);if(q<bd){bd=q;b=i}});if(b>=0)drag={cal:b};return}
- let f=null;it.darts.forEach((d,i)=>{for(const k of['tip','flight'])if(d[k]&&!f&&Math.hypot((d[k].x-x)*r.width,(d[k].y-y)*r.height)<11)f={i,k}});
+ let f=null;it.darts.forEach((d,i)=>{if(d.tip&&!f&&Math.hypot((d.tip.x-x)*r.width,(d.tip.y-y)*r.height)<11)f={i,k:'tip'}});
  if(f){drag=f;return}
- it.preds=[];it.auto=false;it.rev=true;const open=it.darts.find(d=>d.tip&&!d.flight);
- if(tool==='tip'){if(open)open.tip={x,y};else{if(it.darts.length>=MAXD)return log('Maximal 3 Darts pro Bild.');it.darts.push({tip:{x,y},flight:null})}setTool('flight')}
- else{const t=open||it.darts[it.darts.length-1];if(t)t.flight={x,y};setTool('tip')}
+ it.preds=[];it.auto=false;it.rev=true;
+ if(it.darts.length>=MAXD)return log('Maximal 3 Spitzen pro Bild.');it.darts.push({tip:{x,y}});setTool('tip')
  updateUI()};
 cnv.onpointermove=e=>{if(!drag)return;const r=cnv.getBoundingClientRect(),p={x:clamp((e.clientX-r.left)/r.width),y:clamp((e.clientY-r.top)/r.height)},it=ds[cur];
  if(drag.cal!=null){const c=it.cal,old={...c.pts[drag.cal]};c.pts[drag.cal]=p;try{const n=fitCal(c.pts,it.img.naturalWidth,it.img.naturalHeight);n.conf=c.conf;it.cal=n}catch(_){c.pts[drag.cal]=old}}else{it.darts[drag.i][drag.k]=p;it.auto=false;it.rev=true}draw()};
@@ -1302,9 +1333,8 @@ function draw(){const it=ds[cur];if(!it){cnv.width=640;cnv.height=480;cx.fillSty
  if(it.cal&&$('ovl').checked){cx.strokeStyle='rgba(120,200,255,.6)';cx.lineWidth=1*s;[6.35,15.9,99,107,162,170].forEach(r=>{cx.beginPath();for(let k=0;k<=72;k++){const t=k*Math.PI/36,q=calUnmap(it.cal,{x:r/170*Math.cos(t),y:r/170*Math.sin(t)});k?cx.lineTo(q[0]*W,q[1]*H):cx.moveTo(q[0]*W,q[1]*H)}cx.stroke()})}
  calPts.forEach((p,i)=>mk(p.x*W,p.y*H,'#ffd43b',''+(i+1),s));
  if(calEdit&&it.cal)it.cal.pts.forEach((p,i)=>mk(p.x*W,p.y*H,'#ffd43b',''+(i+1),s));
- const line=(d,col,dash)=>{cx.strokeStyle=col;cx.lineWidth=1.2*s;cx.setLineDash(dash?[5*s,3*s]:[]);cx.beginPath();cx.moveTo(d.tip.x*W,d.tip.y*H);cx.lineTo(d.flight.x*W,d.flight.y*H);cx.stroke();cx.setLineDash([])};
- it.darts.forEach((d,i)=>{if(d.tip&&d.flight)line(d,'rgba(255,220,0,.85)',1);if(d.tip)mk(d.tip.x*W,d.tip.y*H,'#ff4757','S'+(i+1)+' '+seg(it,d.tip),s);if(d.flight)mk(d.flight.x*W,d.flight.y*H,'#4dabf7','F'+(i+1),s)});
- (it.preds||[]).forEach((p,i)=>{line(p,'#00ff88');mk(p.tip.x*W,p.tip.y*H,'#00ff88','V'+(i+1)+' '+seg(it,p.tip),s);mk(p.flight.x*W,p.flight.y*H,'#ffd43b','',s)})}
+ it.darts.forEach((d,i)=>{if(d.tip)mk(d.tip.x*W,d.tip.y*H,'#ff4757','S'+(i+1)+' '+seg(it,d.tip),s)});
+ (it.preds||[]).forEach((p,i)=>{if(p.tip)mk(p.tip.x*W,p.tip.y*H,'#00ff88','V'+(i+1)+' '+seg(it,p.tip),s)})}
 
 function drawCov(){const c=$('cov'),x=c.getContext('2d'),R=68,X=75,Y=75;x.clearRect(0,0,150,150);x.strokeStyle='rgba(255,255,255,.25)';x.lineWidth=1;
  [6.35,15.9,99,107,162,170].forEach(r=>{x.beginPath();x.arc(X,Y,r/170*R,0,7);x.stroke()});for(let k=0;k<20;k++){const t=(9+18*k-90)*Math.PI/180;x.beginPath();x.moveTo(X+15.9/170*R*Math.cos(t),Y+15.9/170*R*Math.sin(t));x.lineTo(X+R*Math.cos(t),Y+R*Math.sin(t));x.stroke()}
@@ -1315,8 +1345,9 @@ function setModel(){active=1;$('desc').innerHTML=DESC[1];$('size').innerHTML=SIZ
 function updateUI(){
  lightClasses();const it=ds[cur],ok=d=>d.rev&&!d.auto,tr=ds.filter(d=>d.split==='train'&&ok(d)).length,va=ds.filter(d=>d.split==='val'&&ok(d)).length,nd=ds.filter(d=>d.split==='train'&&ok(d)).length,nDarts=ds.reduce((a,d)=>a+done(d).length,0),nc=ds.filter(d=>d.cal).length;
  $('n-tr').textContent=tr;$('n-va').textContent=va;$('n-d').textContent=nDarts;$('n-c').textContent=nc;
- const lc=[0,1,2].map(c=>ds.filter(d=>d.lc===c).length),mus=ds.map(d=>d.mu);$('light').textContent=ds.length?`Licht (Ø Pixelhelligkeit ${Math.min(...mus).toFixed(0)}–${Math.max(...mus).toFixed(0)}): ${LICO[0]} ${lc[0]} · ${LICO[1]} ${lc[1]} · ${LICO[2]} ${lc[2]}`:'';
- $('cnt').textContent=it?`Bild ${cur+1}/${ds.length} · ${it.name} · ${LICO[it.lc]} Ø${it.mu.toFixed(0)} · ${it.split==='val'?'TEST':'TRAIN'}${it.rev?' · ✔ geprüft':it.auto?' · ⚙ Vorschlag':''}`:'Keine Bilder';
+ const lc=[0,1,2].map(c=>ds.filter(d=>d.lc===c).length),mus=ds.map(d=>d.mu); $('light').textContent=ds.length?`Licht (Ø Pixelhelligkeit ${Math.min(...mus).toFixed(0)}–${Math.max(...mus).toFixed(0)}): ${LICO[0]} ${lc[0]} · ${LICO[1]} ${lc[1]} · ${LICO[2]} ${lc[2]}`:'';
+ const camEl=$('caminfo');if(camEl)camEl.textContent=ds.length?('Kameras getrennt: '+[1,2,3,0].map(c=>`K${c||'?'}: ${ds.filter(d=>camOf(d)===c).length} (${ds.filter(d=>camOf(d)===c&&d.rev&&!d.auto).length} geprüft, ${ds.filter(d=>camOf(d)===c&&d.split==='val'&&d.rev&&!d.auto).length} TEST)`).join(' · ')):'';
+ $('cnt').textContent=it?`Bild ${cur+1}/${ds.length} · ${it.name} · ${camLabel(it)} · ${LICO[it.lc]} Ø${it.mu.toFixed(0)} · ${it.split==='val'?'TEST':'TRAIN'}${it.rev?' · ✔ geprüft':it.auto?' · ⚙ Vorschlag':''}`:'Keine Bilder';
  if(it){$('slot').textContent=`Dart ${Math.min(MAXD,done(it).length+1)}/${MAXD}`;$('s-tr').classList.toggle('on',it.split==='train');$('s-va').classList.toggle('on',it.split==='val')}
  $('cal').textContent=calMode?`Kalibrierung: Punkt ${calPts.length+1}/19 – ${ANC[calPts.length][2]} (Entf = zurück)`:it&&it.cal?(calEdit?'Punkte ziehen zum Korrigieren · ':'')+(it.cal.conf!=null?`Auto-Kalibrierung (Konfidenz ${Math.round(it.cal.conf*100)} %)`:'Manuell kalibriert')+` · RMS ${(it.cal.rms*170/91).toFixed(2)} mm · Ausreißer ${(it.cal.dropped||[]).length}`:'Nicht kalibriert – „Auto“ klicken oder 19 Punkte setzen.';
  if(it&&it.calWarning)$('cal').textContent+=' ⚠️ '+it.calWarning;
@@ -1325,11 +1356,11 @@ function updateUI(){
  $('b-prev').disabled=cur<=0;$('b-next').disabled=cur<0||cur>=ds.length-1;$('b-del').disabled=cur<0;$('b-ezip').disabled=$('b-ejson').disabled=!ds.length;
  $('b-train').disabled=training||!nd;$('b-stop').disabled=!training;$('b-pred').disabled=!any||cur<0||training;$('b-take').disabled=!any||cur<0;$('b-eval').disabled=!any||training||!va;$('b-exp').disabled=!N||training;$('b-snip').disabled=!N;
  const f=$('flt').value,gal=$('gal');gal.innerHTML='';
- ds.forEach((d,i)=>{if(f=='unrev'&&d.rev||f=='train'&&d.split!='train'||f=='val'&&d.split!='val'||f=='none'&&done(d).length||f=='auto'&&!d.auto||/^[012]$/.test(f)&&d.lc!=+f)return;
+ ds.forEach((d,i)=>{if(f=='unrev'&&d.rev||f=='train'&&d.split!='train'||f=='val'&&d.split!='val'||f=='none'&&done(d).length||f=='auto'&&!d.auto||/^[012]$/.test(f)&&d.lc!=+f||/^cam[123]$/.test(f)&&camOf(d)!=+f.slice(3)||f=='cam0'&&camOf(d)!=0)return;
   const e=document.createElement('div');e.className='th'+(i==cur?' cur':'');
   e.innerHTML=`<div class="th-media" style="aspect-ratio:${d.img.naturalWidth}/${d.img.naturalHeight}"><img src="${d.th}">`+
-  done(d).map(q=>`<i class="tip" style="left:${q.tip.x*100}%;top:${q.tip.y*100}%"></i><i class="flight" style="left:${q.flight.x*100}%;top:${q.flight.y*100}%"></i>`).join('')+
-  `</div><div><span style="color:${d.split=='val'?'#ffd43b':'#00ff88'}">${d.split=='val'?'TEST':'TRAIN'} ${LICO[d.lc]}</span><span>${d.rev?'✔':d.auto?'⚙':''}${d.cal?'📐':''}${done(d).length}🎯</span></div>`;
+  done(d).map(q=>`<i class="tip" style="left:${q.tip.x*100}%;top:${q.tip.y*100}%"></i>`).join('')+
+  `</div><div><span style="color:${d.split=='val'?'#ffd43b':'#00ff88'}">${d.split=='val'?'TEST':'TRAIN'} ${LICO[d.lc]} · K${camOf(d)||'?'}</span><span>${d.rev?'✔':d.auto?'⚙':''}${d.cal?'📐':''}${done(d).length}🎯</span></div>`;
   e.onclick=()=>{cur=i;calMode=false;calEdit=false;calPts=[];go('edit')};gal.append(e)});
  drawCov();draw()}
 
@@ -1342,11 +1373,11 @@ $('b-active').onclick=async()=>{
  if(!nets[1])return log('Erst Modell trainieren oder laden, dann kann die KI unsichere Bilder priorisieren.');
  const todo=ds.map((it,i)=>({it,i})).filter(x=>!x.it.rev&&!x.it.auto);if(!todo.length)return log('Keine ungeprüften Bilder mehr.');
  let best=null,bestScore=-1;
- for(const x of todo){try{const o=await runNet(1,x.it,I),t=peaks(o.d,o.hs,0,.05,MAXD),f=peaks(o.d,o.hs,1,.05,MAXD),conf=Math.min(t[0]?.v||0,f[0]?.v||0),pairCount=pair(t,f).length;
-  const score=(1-conf)+Math.abs(t.length-f.length)*.12+(pairCount===0?.35:0)+(x.it.calWarning?.2:0)+(x.it.hardScore||0)*.05;
+ for(const x of todo){try{const o=await runNet(1,x.it,I),t=peaks(o.d,o.hs,.05,MAXD),conf=t[0]?.v||0;
+  const score=(1-conf)+(t.length===0?.35:0)+(x.it.calWarning?.2:0)+(x.it.hardScore||0)*.05;
   if(score>bestScore){bestScore=score;best=x}
  }catch(_){}}
- if(best){cur=best.i;updateUI();log(`Aktives Lernen: ${best.it.name} priorisiert (Unsicherheitswert ${bestScore.toFixed(2)}). Bitte Spitzen/Flights kontrollieren.`)}
+ if(best){cur=best.i;updateUI();log(`Aktives Lernen: ${best.it.name} priorisiert (Unsicherheitswert ${bestScore.toFixed(2)}). Bitte Spitzen kontrollieren.`)}
 };
 
 /* ---------- Automatische Board-Kalibrierung (AutoBoardDetector aus camera_tablet.html, braucht OpenCV.js per Internet) ---------- */
@@ -1379,11 +1410,176 @@ async function autoPipe(){
  busy=false;$('b-auto').disabled=false;nextRev();go('edit')}
 $('b-auto').onclick=autoPipe;
 $('b-nnall').onclick=async()=>{if(!nets[1]||busy||training)return log('Erst Unified Dart AI trainieren oder laden.');busy=true;let n=0;
- for(const it of ds){if(it.rev)continue;const p=await pipeline(it);if(p.length){it.darts=p.slice(0,MAXD).map(q=>({tip:{...q.tip},flight:{...q.flight}}));it.auto=true;n++}await tf.nextFrame()}
+ for(const it of ds){if(it.rev)continue;const p=await pipeline(it);if(p.length){it.darts=p.slice(0,MAXD).map(tipOnlyDart);it.auto=true;n++}await tf.nextFrame()}
  busy=false;log(`KI-Vorschläge für ${n} ungeprüfte Bilder übernommen (⚙).`);updateUI()};
 
 tf.ready().then(()=>log(`Bereit (TF.js ${tf.version.tfjs}, Backend ${tf.getBackend()}). Ablauf: Bilder laden → Duplikate/Annotationen bereinigen → kalibrieren (optional) → Darts annotieren oder per Mathe-Erkennung vorschlagen → Auto-Split → Unified Dart AI trainieren.`));
 setModel();go('data');
 </script>
+
+<script id="v13-js">
+(function(){
+"use strict";
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function setStatus(t){var e=$('v13-status'); if(e)e.textContent=t}
+function report(html){var e=$('v13-report'); if(e)e.innerHTML=html}
+/* Dataset-Zugriff behutsam: globale ds/done/log nutzen, falls vorhanden */
+function getDS(){try{return (typeof ds!=="undefined"&&Array.isArray(ds))?ds:[]}catch(e){return[]}}
+function getDone(it){try{return (typeof done==="function")?done(it):((it.darts||[]))}catch(e){return it.darts||[]}}
+function logSafe(m){try{if(typeof log==="function")log(m)}catch(e){}}
+function isImageName(n){return /\.(jpe?g|png|webp|bmp)$/i.test(n||"")}
+function normPath(p){return String(p||"").replace(/\\/g,"/").replace(/^\.\//,"").toLowerCase()}
+function baseName(p){var a=String(p||"").replace(/\\/g,"/").split("/"); return (a[a.length-1]||"").toLowerCase()}
+
+/* --- 1.000-Bilder-Fortschritt (nur bestätigte, brauchbare Bilder zählen voll) --- */
+function thousandReport(){
+  var list=getDS();
+  var total=list.length;
+  var rev=list.filter(function(d){return d.rev&&!d.auto}).length;
+  var train=list.filter(function(d){return d.rev&&!d.auto&&d.split!=="val"}).length;
+  var test=list.filter(function(d){return d.rev&&!d.auto&&d.split==="val"}).length;
+  var empty=0,multi=0,singles=0;
+  list.forEach(function(d){var n=getDone(d).length; if(n===0)empty++; else if(n===1)singles++; else multi++});
+  var byKey={}; list.forEach(function(d){byKey[d.key||"?"]=(byKey[d.key||"?"]||0)+1});
+  function camOfLocal(d){try{if(typeof camOf==="function")return camOf(d)||0}catch(e){} var p=String((d&&(d.archivePath||d.name))||""); var m=p.match(/Kamera\s*([123])\b/i); return m?+m[1]:0}
+  var camTxt=[1,2,3,0].map(function(c){var sub=list.filter(function(d){return camOfLocal(d)===c}); if(!sub.length)return null; var r=sub.filter(function(d){return d.rev&&!d.auto}).length; var tr=sub.filter(function(d){return d.rev&&!d.auto&&d.split!=="val"}).length; var te=sub.filter(function(d){return d.rev&&!d.auto&&d.split==="val"}).length; var tips=0; sub.forEach(function(d){tips+=getDone(d).length}); return "Kamera "+(c||"?")+ ": "+sub.length+" Bilder, "+r+" geprüft (TRAIN "+tr+", TEST "+te+", "+tips+" Spitzen)"}).filter(Boolean).join("<br>");
+  var pct=Math.min(100,Math.round(100*rev/1000));
+  var h="<b style='color:#fff'>1.000-Bilder-Ziel:</b> "+rev+" geprüfte Bilder ("+pct+" %) · TRAIN "+train+" · TEST "+test+" · gesamt geladen "+total+"<br>"
+    +"Verteilung: leer "+empty+" · 1 Dart "+singles+" · 2–3 Darts "+multi+"<br>"
+    +"Bildgrößen: "+Object.keys(byKey).map(function(k){return esc(k)+" ×"+byKey[k]}).join(" · ")+"<br>"
+    +(camTxt?("<b style='color:#fff'>3 Kameras getrennt:</b><br>"+camTxt+"<br>"):'')
+    +(rev<1000?"<span style='color:#ffd43b'>Noch fehlen "+(1000-rev)+" geprüfte Bilder. Wichtig ist Abdeckung (Licht, Winkel, leer/einzeln/2–3 Darts, alle 3 Kameras) – nicht nur Menge.</span>":"<span style='color:#00ff88'>Ziel erreicht – jetzt leakage-sicher splitten und nur Geprüftes trainieren.</span>");
+  report(h); setStatus("1.000-Bilder-Fortschritt aktualisiert.");
+  logSafe("1.3: 1000er-Fortschritt – "+rev+"/1000 geprüft (TRAIN "+train+", TEST "+test+").");
+}
+
+/* --- ZIP/YOLO/data.yaml gründliche Prüfung (liest die aktuell gewählte ZIP-Datei erneut, ohne Training zu starten) --- */
+async function yoloCheck(file){
+  if(!file){setStatus("Bitte zuerst eine ZIP-Datei wählen – dann wird sie hier gründlich geprüft."); var inp=$('i-zip'); if(inp)inp.click(); return}
+  setStatus("Prüfe ZIP vollständig …");
+  try{
+    if(typeof JSZip==="undefined")throw new Error("JSZip nicht geladen (Internet nötig).");
+    var z=await JSZip.loadAsync(file);
+    var paths=Object.keys(z.files).filter(function(p){return !z.files[p].dir}).sort();
+    var imgs=paths.filter(isImageName);
+    var hasAnn=paths.some(function(p){return /(^|\/)annotations\.json$/i.test(p)});
+    var hasYaml=paths.some(function(p){return /(^|\/)data\.ya?ml$/i.test(p)});
+    var yoloTxt=paths.filter(function(p){return /\.txt$/i.test(p)});
+    var broken=[],missingLabels=[],orphanLabels=[],issues=[];
+    /* Bild-Lesbarkeit stichprobenartig über Blob-Erzeugung */
+    for(var i=0;i<imgs.length;i++){
+      try{var b=await z.files[imgs[i]].async("blob"); if(!b||b.size===0)broken.push(imgs[i])}catch(e){broken.push(imgs[i])}
+      if(i>200)break; /* große Archive nicht endlos blockieren – Prüfung bleibt ehrlich begrenzt */
+    }
+    /* YOLO-Zuordnung: labels/train|val/*.txt <-> images/train|val/*.jpg */
+    var imgSet={}; imgs.forEach(function(p){imgSet[normPath(p)]=p});
+    var labelSet={}; yoloTxt.forEach(function(p){labelSet[normPath(p)]=p});
+    function yoloFor(imgPath){
+      var n=normPath(imgPath);
+      var stem=n.replace(/\.(jpe?g|png|webp|bmp)$/i,"");
+      var cand=[stem+".txt", stem.replace("/images/","/labels/")+".txt", n.replace("/images/","/labels/").replace(/\.(jpe?g|png|webp|bmp)$/i,".txt"), stem.replace("images/","labels/")+".txt", stem.replace("/images","/labels")+".txt"];
+      for(var k=0;k<cand.length;k++)if(labelSet[cand[k]])return labelSet[cand[k]];
+      return null;
+    }
+    var checkedTxt=0,badCoords=0;
+    for(var j=0;j<imgs.length;j++){
+      var lp=yoloFor(imgs[j]);
+      if(hasYaml&&!lp)missingLabels.push(imgs[j]);
+      if(lp&&checkedTxt<300){
+        try{
+          var txt=await z.files[lp].async("string"); checkedTxt++;
+          txt.split(/\r?\n/).forEach(function(line){
+            var t=line.trim(); if(!t)return;
+            var parts=t.split(/\s+/).map(Number);
+            if(parts.length<5||parts.some(function(x){return !isFinite(x)})){badCoords++; return}
+            var cls=parts[0],x=parts[1],y=parts[2],w=parts[3],h=parts[4];
+            if(x<0||x>1||y<0||y>1||w<=0||w>1||h<=0||h>1)badCoords++;
+          });
+        }catch(e){badCoords++}
+      }
+    }
+    yoloTxt.forEach(function(lp){
+      var stem=normPath(lp).replace(/\.txt$/i,"").replace("/labels/","/images/");
+      var found=imgs.some(function(p){return normPath(p).replace(/\.(jpe?g|png|webp|bmp)$/i,"")===stem});
+      if(!found)orphanLabels.push(lp);
+    });
+    /* data.yaml Inhalte (falls vorhanden) */
+    var yamlInfo="";
+    var yamlPath=paths.find(function(p){return /(^|\/)data\.ya?ml$/i.test(p)});
+    if(yamlPath){try{var ytxt=await z.files[yamlPath].async("string"); yamlInfo=" data.yaml gefunden ("+ytxt.split(/\r?\n/).length+" Zeilen).";}catch(e){}}
+    if(!hasAnn)issues.push("annotations.json fehlt – die 1.3-Annotationen (nur Spitze, geprüft) können nicht übernommen werden.");
+    if(!hasYaml)issues.push("data.yaml fehlt – YOLO-Struktur wird nur über Ordner (images/labels) erkannt.");
+    if(!yoloTxt.length)issues.push("Keine YOLO-.txt-Labels gefunden – falls du YOLO erwartest, liegen sie evtl. in Unterordnern oder fehlen.");
+    if(missingLabels.length)issues.push(missingLabels.length+" Bild(er) ohne passendes YOLO-Label.");
+    if(orphanLabels.length)issues.push(orphanLabels.length+" YOLO-Label(s) ohne Bild.");
+    if(broken.length)issues.push(broken.length+" Bild(er) nicht lesbar/leer.");
+    if(badCoords)issues.push(badCoords+" ungültige YOLO-Zeile(n)/Koordinaten.");
+    var h="<b style='color:#fff'>ZIP-Prüfung:</b> "+imgs.length+" Bilder · annotations.json "+(hasAnn?"✓":"✗ fehlt")+" · data.yaml "+(hasYaml?"✓":"✗ fehlt")+" · YOLO-TXT "+yoloTxt.length+" · geprüfte Labels "+checkedTxt+(imgs.length>200?" (Stichprobe, große Archive werden begrenzt geprüft)":"")+"."+esc(yamlInfo)
+      +"<br>Leere Boards werden als solche erkannt, wenn sie ein (ggf. leeres) Label / einen annotations.json-Eintrag ohne Darts haben – nur bestätigte Einträge zählen später fürs Training."
+      +(issues.length?("<br><span style='color:#ffd43b'>Hinweise:</span><br>"+issues.map(function(x){return "• "+esc(x)}).join("<br>")):"<br><span style='color:#00ff88'>Keine offensichtlichen Strukturprobleme gefunden.</span>");
+    report(h);
+    setStatus("ZIP-Prüfung fertig: "+imgs.length+" Bilder, "+yoloTxt.length+" YOLO-Labels.");
+    logSafe("1.3 ZIP-Check: "+imgs.length+" Bilder, annotations.json="+(hasAnn?"ja":"nein")+", data.yaml="+(hasYaml?"ja":"nein")+", YOLO-TXT="+yoloTxt.length+", Probleme="+issues.length+".");
+    /* danach normalen Import anstoßen, damit Bilder/Galerie wie bisher gefüllt werden */
+    try{
+      var dt=new DataTransfer(); dt.items.add(file);
+      var inp2=$('i-zip'); if(inp2){inp2.files=dt.files; inp2.dispatchEvent(new Event("change",{bubbles:true}))}
+    }catch(e){ setStatus("Prüfung fertig. Bitte die ZIP danach über „ZIP laden“ importieren."); }
+  }catch(err){
+    report("<span style='color:#ff8787'>ZIP-Prüfung fehlgeschlagen: "+esc(err.message)+"</span>");
+    setStatus("ZIP-Prüfung fehlgeschlagen – siehe Bericht.");
+    logSafe("1.3 ZIP-Check Fehler: "+err.message);
+  }
+}
+document.addEventListener("click",function(e){
+  var id=e.target&&e.target.id;
+  if(id==="v13-1000")thousandReport();
+  if(id==="v13-yolo"){
+    var inp=$('i-zip');
+    /* Falls bereits Bilder geladen sind, zuerst Fortschritt + Struktur aus geladenen Daten berichten */
+    var list=getDS();
+    if(list.length&&!(inp&&inp.files&&inp.files[0])){
+      thousandReport();
+      setStatus("Bereits "+list.length+" Bilder geladen. Für die volle YOLO/data.yaml-ZIP-Prüfung eine ZIP wählen.");
+      var h2="<b style='color:#fff'>Geladene Daten:</b> "+list.length+" Bilder im Trainer. Für die vollständige ZIP-/YOLO-/data.yaml-Prüfung jetzt die ZIP-Datei wählen (sie wird geprüft und danach normal importiert).";
+      var r=$('v13-report'); if(r)r.innerHTML=h2+"<br>"+(r.innerHTML||"");
+      if(inp)inp.click();
+      return;
+    }
+    if(inp&&inp.files&&inp.files[0]){yoloCheck(inp.files[0])}
+    else if(inp){inp.click(); setStatus("ZIP wählen – sie wird gründlich geprüft und danach importiert.")}
+  }
+});
+/* Nach jedem normalen ZIP-Import automatisch 1000er-Stand mitmelden (Log bleibt die Hauptanzeige) */
+var _lastLen=-1;
+setInterval(function(){
+  var n=getDS().length;
+  if(n!==_lastLen){_lastLen=n; if(n>0){var e=$('v13-status'); if(e&&/Bereit|ZIP wählen/.test(e.textContent))setStatus(n+" Bilder geladen – „1.000-Bilder-Fortschritt“ zeigt den geprüften Stand.");}}
+},1200);
+/* Wenn der bestehende ZIP-Input eine Datei bekommt, vorher kurz prüfen (ohne den Import zu blockieren) */
+document.addEventListener("change",function(e){
+  if(e.target&&e.target.id==="i-zip"&&e.target.files&&e.target.files[0]){
+    /* Prüfung läuft parallel zur Anzeige; der bestehende Handler importiert wie bisher */
+    yoloCheckLight(e.target.files[0]);
+  }
+},true);
+async function yoloCheckLight(file){
+  try{
+    if(typeof JSZip==="undefined")return;
+    var z=await JSZip.loadAsync(file);
+    var paths=Object.keys(z.files).filter(function(p){return !z.files[p].dir});
+    var imgs=paths.filter(isImageName).length;
+    var hasAnn=paths.some(function(p){return /annotations\.json$/i.test(p)});
+    var hasYaml=paths.some(function(p){return /data\.ya?ml$/i.test(p)});
+    var yt=paths.filter(function(p){return /\.txt$/i.test(p)}).length;
+    report("<b style='color:#fff'>ZIP erkannt:</b> "+imgs+" Bilder · annotations.json "+(hasAnn?"✓":"✗")+" · data.yaml "+(hasYaml?"✓":"✗")+" · YOLO-TXT "+yt+". Import läuft wie gewohnt – fehlerhafte/fehlende Teile werden im Protokoll gemeldet, nicht stillschweigend übernommen.");
+    setStatus("ZIP erkannt ("+imgs+" Bilder) – Import läuft.");
+  }catch(e){}
+}
+window.DartTrainer13={version:"1.3",thousandReport:thousandReport,yoloCheck:yoloCheck};
+})();
+</script>
+
 </body>
 </html>

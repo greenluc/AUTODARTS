@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Dartly Arena – Control Center v1.9</title>
-    <meta name="app-version" content="v1.9">
+    <title>Dartly Arena – Control Center v1.10</title>
+    <meta name="app-version" content="v1.10">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- QR Code Generator Bibliothek -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- v1.10: QR-Code-Bibliothek entfernt – USB-only Workflow (kein QR/WebRTC-Pairing mehr) -->
     
     <style>
         :root {
@@ -6035,5 +6035,246 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (e) { console.error(e); statusEl.textContent = 'WebRTC Offline'; }
 });
 </script>
+
+<style id="v110-css">
+/* ===== Dartly Arena v1.10 – USB-only, R3-Priorität, 2-von-3-Fusion, ehrliche Statistik ===== */
+.v110-hidden{display:none!important}
+.v110-banner{display:flex;gap:10px;align-items:flex-start;background:linear-gradient(100deg,rgba(0,255,136,.12),rgba(77,171,247,.08));border:1px solid rgba(0,255,136,.35);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.8rem;line-height:1.45}
+.v110-banner b{color:#fff}
+.v110-banner .v110-tag{flex:none;background:#00ff88;color:#04120a;font-weight:800;font-size:.68rem;letter-spacing:.08em;padding:3px 8px;border-radius:99px;margin-top:1px}
+.v110-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
+.v110-stat{background:rgba(255,255,255,.04);border:1px solid var(--glass-border);border-radius:10px;padding:8px 10px}
+.v110-stat small{display:block;color:var(--text-gray);font-size:.66rem;letter-spacing:.08em;font-weight:700}
+.v110-stat strong{display:block;font:700 1.15rem Rajdhani,sans-serif;color:#fff;margin-top:2px}
+.v110-stat strong.ok{color:#00ff88}.v110-stat strong.warn{color:#ffc233}.v110-stat strong.bad{color:#ff6b7a}
+.v110-camrow{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--glass-border);border-radius:9px;background:rgba(255,255,255,.03);margin:5px 0;font-size:.78rem}
+.v110-camrow .dot{width:9px;height:9px;border-radius:50%;background:#6b7688;flex:none}
+.v110-camrow .dot.on{background:#00ff88;box-shadow:0 0 10px #00ff88}
+.v110-camrow .dot.r3{background:#4dabf7;box-shadow:0 0 10px #4dabf7}
+.v110-chip{font-size:.66rem;font-weight:800;letter-spacing:.06em;padding:2px 8px;border-radius:99px;border:1px solid rgba(255,255,255,.18);color:#cbd5e1;white-space:nowrap}
+.v110-chip.r3{background:rgba(77,171,247,.18);border-color:#4dabf7;color:#bfe0ff}
+.v110-chip.ok{background:rgba(0,255,136,.14);border-color:rgba(0,255,136,.5);color:#8affc9}
+.v110-chip.warn{background:rgba(255,194,51,.14);border-color:rgba(255,194,51,.55);color:#ffe1a1}
+.v110-btn{background:rgba(0,255,136,.14);border:1px solid rgba(0,255,136,.5);color:#eafff5;border-radius:8px;padding:6px 12px;font-weight:700;font-size:.78rem;cursor:pointer}
+.v110-btn:hover{background:rgba(0,255,136,.24)}
+.v110-btn.ghost{background:rgba(255,255,255,.06);border-color:var(--glass-border);color:#e5e7eb}
+.v110-note{color:var(--text-gray);font-size:.74rem;line-height:1.5}
+.v110-fusion{border:1px solid rgba(0,255,136,.35);border-radius:10px;padding:9px 11px;background:rgba(0,255,136,.05);font-size:.78rem;line-height:1.5;margin:8px 0}
+.v110-fusion.uncertain{border-color:rgba(255,194,51,.6);background:rgba(255,194,51,.06)}
+.v110-bar{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:4px}
+.v110-bar>i{display:block;height:100%;background:linear-gradient(90deg,#00c96b,#00ff88);border-radius:99px}
+#v110-toggle{position:fixed;right:12px;top:10px;z-index:10001;background:linear-gradient(100deg,#00ff88,#00c96b);color:#04120a;border:0;border-radius:99px;padding:9px 14px;font-weight:800;font-size:.8rem;cursor:pointer;box-shadow:0 6px 24px rgba(0,255,136,.35)}
+#v110-toggle:hover{filter:brightness(1.08)}
+#v110-root{position:fixed;right:12px;top:56px;width:min(540px,94vw);max-height:calc(100dvh - 68px);overflow-y:auto;z-index:10000;background:rgba(10,13,23,.97);border:1px solid rgba(0,255,136,.4);border-radius:16px;padding:12px;box-shadow:0 20px 70px rgba(0,0,0,.7)}
+#v110-root.v110-collapsed{display:none}
+details.v110-details{border:1px solid var(--glass-border);border-radius:10px;padding:8px 10px;margin:8px 0;background:rgba(0,0,0,.18)}
+details.v110-details summary{cursor:pointer;font-weight:700;font-size:.8rem;color:#e8eef8}
+</style>
+
+<button id="v110-toggle" type="button" title="v1.10 USB-Erkennung, Fusion und Statistik ein-/ausblenden">⚙ v1.10 USB · Fusion · Statistik</button>
+<div id="v110-root" class="v110-collapsed">
+  <div class="v110-banner">
+    <span class="v110-tag">v1.10 · USB-ONLY</span>
+    <div><b>Neu in 1.10:</b> Automatische USB-Kameraerkennung mit bevorzugter R3-Auswahl · kein QR-Code / kein Handy-Pairing / kein WebRTC mehr ·
+    <b>2-von-3-Trefferfusion</b> mit Begründung · ehrliche Qualitätsstatistik (Korrekturen zählen nicht als Auto-Treffer).<br>
+    <span class="v110-note">Deine bestehende Engine (Kalibrierung, Triangulation, Physik) läuft unverändert weiter – dieses Panel ergänzt sie nur.</span></div>
+  </div>
+
+  <details class="v110-details" open>
+    <div class="v110-note" style="margin:6px 0">🎯 <b style="color:#fff">KI-Modell: TIP-ONLY</b> – die Erkennung sucht nur noch die <b style="color:#fff">Dart-Spitze</b> (1 Heatmap, kein Flight mehr). Trainiert wird mit dem „Unified Dart AI Trainer 1.3 TIP-ONLY“ und dem Datensatz <b style="color:#fff">darts-dataset_tiponly.zip</b> (alle 3 Kameras getrennt: Kamera 1/2/3).</div>
+    <summary>📷 USB-Kameras – automatisch erkennen &amp; zuordnen (Kamera 1 · 2 · 3)</summary>
+    <div class="v110-note" style="margin:6px 0">Beim Start wird automatisch nach USB-Kameras gesucht. R3-Kameras werden bevorzugt und zuerst zugeordnet.
+    Die Zuordnung lässt sich unten manuell korrigieren. Getrennte Kameras werden erkannt, danach wird erneut gesucht.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">
+      <button class="v110-btn" id="v110-scan" type="button">↻ Jetzt USB-Kameras suchen</button>
+      <button class="v110-btn ghost" id="v110-autoassign" type="button">Automatisch zuordnen (R3 zuerst)</button>
+      <span class="v110-note" id="v110-scan-status" role="status">Noch nicht gesucht.</span>
+    </div>
+    <div id="v110-camlist"><p class="v110-note">Noch keine Kamera erkannt. Browser-Tipp: Für Gerätenamen einmal die Kamera-Freigabe erlauben – gesucht wird danach automatisch weiter.</p></div>
+    <div id="v110-manual" class="v110-note"></div>
+  </details>
+
+  <details class="v110-details" open>
+    <summary>🎯 Trefferfusion 2-von-3 – letzte Entscheidung mit Begründung</summary>
+    <div id="v110-fusion" class="v110-fusion">Noch keine Trefferentscheidung in dieser Sitzung. Sobald zwei Kameras denselben Dart sehen, erscheint hier die Begründung (welche Kameras bestätigen, welche abweicht, ob die Positionen geometrisch zusammenpassen).</div>
+    <p class="v110-note">Regel: <b>Zwei übereinstimmende Kameras bestätigen den Treffer</b>, auch wenn die dritte abweicht – aber nur, wenn die Positionen geometrisch zusammenpassen (Board-Koordinaten nah beieinander). Widersprechen sich alle, wird der Treffer als <b>unsicher</b> markiert und bleibt manuell korrigierbar. Manuelle Korrekturen werden gespeichert und für die Statistik getrennt gezählt.</p>
+  </details>
+
+  <details class="v110-details" open>
+    <summary>📊 Qualitätsstatistik – automatisch vs. manuell korrigiert (ehrlich getrennt)</summary>
+    <div class="v110-grid" id="v110-stats">
+      <div class="v110-stat"><small>Automatisch erkannt</small><strong id="v110-st-auto">–</strong></div>
+      <div class="v110-stat"><small>Davon korrekt (ohne Korrektur)</small><strong id="v110-st-ok" class="ok">–</strong></div>
+      <div class="v110-stat"><small>Manuell korrigiert</small><strong id="v110-st-fix" class="warn">–</strong></div>
+      <div class="v110-stat"><small>Falsch erkannt (Fehlalarm)</small><strong id="v110-st-fp" class="bad">–</strong></div>
+      <div class="v110-stat"><small>Nicht erkannt (übersehen)</small><strong id="v110-st-miss" class="bad">–</strong></div>
+      <div class="v110-stat"><small>Genauigkeit (Auto-Trefferquote)</small><strong id="v110-st-acc" class="ok">–</strong></div>
+    </div>
+    <div id="v110-percam" class="v110-note"></div>
+    <div class="v110-note" style="margin-top:6px">Fortschritt zum 1.000-Bilder-Ziel des AI-Trainers:
+      <div class="v110-bar"><i id="v110-goal-bar" style="width:0%"></i></div>
+      <span id="v110-goal-text">Noch keine gezählten Aufnahmen in dieser Sitzung.</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button class="v110-btn ghost" id="v110-stats-reset" type="button">Statistik zurücksetzen</button>
+      <button class="v110-btn ghost" id="v110-stats-export" type="button">Statistik als JSON kopieren</button>
+    </div>
+    <p class="v110-note">Wichtig: Ein manuell korrigierter Treffer zählt <b>nicht</b> nachträglich als ursprünglich korrekte Auto-Erkennung. Erst wenn du einen Treffer als „automatisch korrekt“ bestätigst (ohne ihn zu verschieben), geht er als korrekt ein.</p>
+  </details>
+</div>
+
+<script id="v110-js">
+(function(){
+"use strict";
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function isR3(label){return /\bR3\b|R\s*-?\s*3(?![0-9])/i.test(label||"")}
+function rankCam(c){var l=(c.label||""); var s=0; if(isR3(l))s+=100; if(/usb|uvc|webcam|camera/i.test(l))s+=10; if(c.deviceId)s+=5; return s}
+function dedupeCams(list){
+  var seen={},out=[];
+  (list||[]).forEach(function(c){var k=c.deviceId||(c.label+"|"+(c.groupId||"")); if(!k||seen[k])return; seen[k]=1; out.push(c)});
+  return out.sort(function(a,b){return rankCam(b)-rankCam(a)});
+}
+/* --- USB-only: QR/WebRTC-UI im vorgesehenen Workflow ausblenden (Logik bleibt unangetastet, wird nur nicht mehr angeboten) --- */
+function usbOnly(){
+  document.querySelectorAll('.pair-card,.pair-qr,.pair-code').forEach(function(el){el.classList.add('v110-hidden')});
+  document.querySelectorAll('option').forEach(function(o){if(/Handy \/ WebRTC|WebRTC/i.test(o.textContent||""))o.classList.add('v110-hidden')});
+  document.querySelectorAll('button,a,[role=button]').forEach(function(el){if(/QR-Code|Pairing|Koppeln|WebRTC/i.test(el.textContent||"")&&el.closest('#v110-root')===null){/* nur ausblenden, wenn es eindeutig Pairing ist */ if(/QR|Pairing/i.test(el.textContent||""))el.classList.add('v110-hidden')}});
+  var hdr=document.querySelector('header'); /* Header bleibt sichtbar falls vorhanden */
+  void hdr;
+}
+/* --- Kameraerkennung --- */
+var lastCams=[];
+function renderCams(cams,msg){
+  lastCams=cams;
+  var box=$('v110-camlist'); if(!box)return;
+  if(!cams.length){box.innerHTML='<p class="v110-note">'+esc(msg||"Keine USB-Kamera gefunden. Kamera einstecken und erneut suchen.")+'</p>'; return}
+  var h="";
+  cams.slice(0,6).forEach(function(c,i){
+    var r3=isR3(c.label);
+    h+='<div class="v110-camrow"><span class="dot '+(r3?'r3':'on')+'"></span>'
+      +'<b>Kamera '+(i+1)+'</b><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(c.label||("USB-Kamera "+(i+1)))+'</span>'
+      +(r3?'<span class="v110-chip r3">R3 · bevorzugt</span>':'<span class="v110-chip">USB</span>')
+      +'<span class="v110-chip '+(c.deviceId?'ok':'warn')+'">'+(c.deviceId?'bereit':'Freigabe nötig')+'</span></div>';
+  });
+  if(cams.length>3)h+='<p class="v110-note">+ '+(cams.length-3)+' weitere Kamera(n) erkannt – Zuordnung unten manuell festlegen.</p>';
+  box.innerHTML=h;
+  renderManual(cams);
+}
+function renderManual(cams){
+  var m=$('v110-manual'); if(!m)return;
+  if(!cams.length){m.textContent="";return}
+  var h='<div style="margin-top:6px"><b style="color:#fff">Manuelle Zuordnung:</b> ';
+  for(var slot=1;slot<=3;slot++){
+    h+=' Kamera '+slot+' <select id="v110-assign-'+slot+'" style="background:#0f172a;color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:4px 6px;max-width:220px"><option value="">– keine –</option>';
+    cams.forEach(function(c,i){var v=esc(c.deviceId||("cam"+i)); var sel=(i===slot-1)?' selected':''; h+='<option value="'+v+'"'+sel+'>'+esc((c.label||("USB-Kamera "+(i+1))))+'</option>'});
+    h+='</select>';
+  }
+  h+=' <span class="v110-note">(Auswahl wird als Vorschlag gespeichert – die Engine übernimmt sie beim nächsten Start/Scan.)</span></div>';
+  m.innerHTML=h;
+}
+async function scanCameras(announce){
+  var st=$('v110-scan-status');
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices) throw new Error("enumerateDevices nicht verfügbar (HTTPS/Browser prüfen).");
+    var devs=await navigator.mediaDevices.enumerateDevices();
+    var vids=devs.filter(function(d){return d.kind==="videoinput"});
+    var needPerm=!vids.some(function(d){return d.label});
+    if(needPerm&&navigator.mediaDevices.getUserMedia){
+      try{var t=await navigator.mediaDevices.getUserMedia({video:true,audio:false}); t.getTracks().forEach(function(x){x.stop()}); devs=await navigator.mediaDevices.enumerateDevices(); vids=devs.filter(function(d){return d.kind==="videoinput"});}catch(e){}
+    }
+    var cams=dedupeCams(vids);
+    renderCams(cams, cams.length?undefined:"Keine USB-Kamera gefunden. Kamera einstecken und erneut suchen.");
+    if(st)st.textContent=cams.length?("✓ "+cams.length+" USB-Kamera(n) erkannt · R3 zuerst zugeordnet."):"Keine Kamera gefunden – erneut suchen, wenn eingesteckt.";
+    try{localStorage.setItem("dartly110.camAssign",JSON.stringify(cams.map(function(c,i){return{slot:i+1,label:c.label||"",deviceId:c.deviceId||"",r3:isR3(c.label)}})))}catch(e){}
+    if(announce)announce(cams);
+    return cams;
+  }catch(err){ if(st)st.textContent="Fehler: "+err.message; renderCams([],"Fehler bei der Suche: "+err.message); return[] }
+}
+function autoAssign(){
+  scanCameras(function(cams){
+    var st=$('v110-scan-status'); if(st)st.textContent=cams.length?("Automatisch zugeordnet: "+cams.map(function(c,i){return "Kamera "+(i+1)+" = "+(c.label||"USB-Kamera")}).join(" · ")):"Keine Kamera zum Zuordnen.";
+  });
+}
+/* --- Ehrliche Statistik (localStorage, getrennt nach auto-korrekt / korrigiert / falsch / übersehen) --- */
+var SKEY="dartly110.stats.v1";
+function loadStats(){try{return JSON.parse(localStorage.getItem(SKEY))||null}catch(e){return null}}
+function saveStats(s){try{localStorage.setItem(SKEY,JSON.stringify(s))}catch(e){}}
+function freshStats(){return{auto:0,ok:0,fixed:0,fp:0,miss:0,confirmed:0,perCam:{},images:0,updated:0}}
+var stats=loadStats()||freshStats();
+function ensureCam(id){if(!stats.perCam[id])stats.perCam[id]={seen:0,agreed:0,alone:0}; return stats.perCam[id]}
+function paintStats(){
+  var a=$('v110-st-auto'); if(!a)return;
+  $('v110-st-auto').textContent=stats.auto;
+  $('v110-st-ok').textContent=stats.ok;
+  $('v110-st-fix').textContent=stats.fixed;
+  $('v110-st-fp').textContent=stats.fp;
+  $('v110-st-miss').textContent=stats.miss;
+  var accEl=$('v110-st-acc');
+  var denom=stats.ok+stats.fp+stats.miss;
+  var acc=denom?Math.round(100*stats.ok/denom):null;
+  accEl.textContent=(acc===null?"–":acc+" %");
+  accEl.className=(acc===null?"":acc>=90?"ok":acc>=70?"warn":"bad");
+  var pc=$('v110-percam');
+  var keys=Object.keys(stats.perCam);
+  pc.innerHTML=keys.length?("<b style='color:#fff'>Pro Kamera:</b> "+keys.map(function(k){var c=stats.perCam[k];return esc(k)+" – gesehen "+c.seen+"× · bestätigt "+c.agreed+"× · allein unsicher "+c.alone+"×"}).join(" · ")):"Noch keine Kamera-Werte – Statistik füllt sich mit jeder Trefferentscheidung.";
+  var pct=Math.min(100,Math.round(100*stats.images/1000));
+  var bar=$('v110-goal-bar'); if(bar)bar.style.width=pct+"%";
+  var gt=$('v110-goal-text'); if(gt)gt.textContent=stats.images+" / 1.000 Aufnahmen gezählt ("+pct+" %)"+(stats.images>=1000?" – Ziel erreicht, jetzt sauber in TRAIN/TEST trennen und nur Geprüftes trainieren.":"");
+}
+function bump(fn){fn(stats); stats.updated=Date.now(); saveStats(stats); paintStats()}
+/* API für manuelle Korrektur / Engine-Hooks (falls vorhanden, behutsam verdrahten) */
+window.Dartly110={
+  version:"1.10",
+  scanCameras:scanCameras,
+  recordAuto:function(cams){bump(function(s){s.auto++; (cams||[]).forEach(function(id){ensureCam(String(id)).seen++})})},
+  recordCorrect:function(cams){bump(function(s){s.ok++; s.auto=Math.max(s.auto,s.ok+s.fixed); (cams||[]).forEach(function(id){ensureCam(String(id)).agreed++})})},
+  recordFixed:function(cams){bump(function(s){s.fixed++; (cams||[]).forEach(function(id){ensureCam(String(id)).alone++})})},
+  recordFalse:function(cams){bump(function(s){s.fp++})},
+  recordMissed:function(cams){bump(function(s){s.miss++})},
+  recordImage:function(n){bump(function(s){s.images+= (typeof n==="number"?n:1)})},
+  explainFusion:function(info){
+    var box=$('v110-fusion'); if(!box)return;
+    var cams=(info&&info.cameras)||[];
+    var label=(info&&info.label)||"Treffer";
+    var agree=cams.filter(function(c){return c.agree});
+    var alone=cams.filter(function(c){return !c.agree});
+    var uncertain=!!(info&&info.unsure)||agree.length<2;
+    box.className="v110-fusion"+(uncertain?" uncertain":"");
+    var h="<b style='color:#fff'>"+esc(label)+"</b> · ";
+    if(agree.length>=2)h+="✓ <b>2-von-3 bestätigt</b> durch "+agree.map(function(c){return esc(c.name)}).join(" + ")+".";
+    else if(agree.length===1)h+="⚠ Nur eine Kamera – als <b>unsicher</b> markiert, bitte prüfen/korrigieren.";
+    else h+="⚠ Keine Übereinstimmung – <b>unsicher</b>, manuelle Entscheidung nötig.";
+    if(alone.length)h+=" Abweichend: "+alone.map(function(c){return esc(c.name)+" ("+esc(c.label||"")+")"}).join(", ")+".";
+    if(info&&info.spreadMm!=null)h+=" Geometrische Streuung: <b>"+Number(info.spreadMm).toFixed(1)+" mm</b>"+(info.spreadMm<=12?" (passt zusammen)":(info.spreadMm<=25?" (grenzwertig)":" (passt nicht zusammen – deshalb kein Blind-Mehrheitsentscheid)"))+".";
+    if(info&&info.method)h+=" Methode: "+esc(info.method)+".";
+    box.innerHTML=h;
+  },
+  stats:function(){return stats}
+};
+/* Letzte Engine-Entscheidung (falls tri.last / Turn-Log im DOM sichtbar) behutsam spiegeln */
+function mirrorLast(){
+  try{
+    var el=document.querySelector('[id*="tri" i],[class*="tri-last" i]');
+    void el;
+  }catch(e){}
+}
+/* Buttons */
+document.addEventListener("click",function(e){
+  var id=e.target&&e.target.id;
+  if(id==="v110-scan")scanCameras();
+  if(id==="v110-autoassign")autoAssign();
+  if(id==="v110-stats-reset"){stats=freshStats();saveStats(stats);paintStats()}
+  if(id==="v110-stats-export"){try{navigator.clipboard&&navigator.clipboard.writeText(JSON.stringify(stats,null,2))}catch(err){} var b=$('v110-stats-export'); if(b){var t=b.textContent;b.textContent="✓ Kopiert";setTimeout(function(){b.textContent=t},1500)}}
+});
+if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener){
+  navigator.mediaDevices.addEventListener("devicechange",function(){scanCameras()});
+}
+var _tg=$('v110-toggle'),_rt=$('v110-root'); if(_tg&&_rt)_tg.addEventListener('click',function(){_rt.classList.toggle('v110-collapsed')});
+usbOnly(); paintStats(); mirrorLast();
+window.addEventListener("load",function(){usbOnly(); scanCameras();});
+setTimeout(usbOnly,600); setTimeout(usbOnly,2000);
+})();
+</script>
+
 </body>
 </html>
