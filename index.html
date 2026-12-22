@@ -3,223 +3,124 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dartly Arena – Zentrales Dashboard</title>
-
-<!-- PWA Verknüpfungen -->
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0a0c10">
-
+<title>Dartly – Start (Kamera & KI-Trainer)</title>
 <style>
-  :root {
-    --bg: #0a0c10;
-    --card-bg: rgba(22, 27, 46, 0.85);
-    --glass-border: rgba(255, 255, 255, 0.08);
-    --accent: #00ff88;
-    --accent-glow: rgba(0, 255, 136, 0.25);
-    --text-main: #ffffff;
-    --text-gray: #8a8d9b;
-  }
-
-  * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-    font-family: system-ui, -apple-system, Segoe UI, sans-serif;
-  }
-
-  body {
-    background-color: var(--bg);
-    background-image: 
-      radial-gradient(circle at 10% 20%, rgba(0, 255, 136, 0.06) 0%, transparent 40%),
-      radial-gradient(circle at 90% 80%, rgba(0, 150, 255, 0.06) 0%, transparent 40%);
-    color: var(--text-main);
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-  }
-
-  .container {
-    width: 100%;
-    max-width: 800px;
-    text-align: center;
-  }
-
-  header {
-    margin-bottom: 35px;
-  }
-
-  h1 {
-    font-size: 2.5rem;
-    font-weight: 800;
-    letter-spacing: 1px;
-    margin-bottom: 8px;
-    background: linear-gradient(135deg, #fff 0%, var(--text-gray) 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-
-  p.subtitle {
-    color: var(--text-gray);
-    font-size: 0.95rem;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    font-weight: 600;
-  }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 20px;
-    width: 100%;
-  }
-
-  .card {
-    background: var(--card-bg);
-    border: 1px solid var(--glass-border);
-    border-radius: 20px;
-    padding: 28px 20px;
-    text-decoration: none;
-    color: var(--text-main);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    position: relative; /* Korrigiert von 'Empfänger' */
-    overflow: hidden;
-  }
-
-  .card::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(135deg, var(--accent-glow), transparent);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    z-index: 1;
-  }
-
-  .card:hover {
-    transform: translateY(-5px);
-    border-color: var(--accent);
-    box-shadow: 0 12px 40px 0 rgba(0, 255, 136, 0.15);
-  }
-
-  .card:hover::before {
-    opacity: 1;
-  }
-
-  .card > * {
-    position: relative;
-    z-index: 2;
-  }
-
-  .icon-box {
-    width: 60px;
-    height: 60px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--glass-border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 18px;
-    color: var(--accent);
-    transition: transform 0.3s ease;
-  }
-
-  .card:hover .icon-box {
-    transform: scale(1.1);
-    background: rgba(0, 255, 136, 0.1);
-  }
-
-  .icon-box svg {
-    width: 28px;
-    height: 28px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  h2 {
-    font-size: 1.25rem;
-    font-weight: 700;
-    margin-bottom: 8px;
-  }
-
-  p.desc {
-    color: var(--text-gray);
-    font-size: 0.85rem;
-    line-height: 1.4;
-  }
-
-  footer {
-    margin-top: 40px;
-    font-size: 0.75rem;
-    color: var(--text-gray);
-    letter-spacing: 1px;
-  }
+  :root{--bg:#0f111a;--card:#161b2e;--bd:rgba(255,255,255,.12);--ac:#00ff88;--cyan:#19e3ff;--gr:#8a8d9b}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+  body{background:radial-gradient(900px 500px at 20% -10%,rgba(0,255,136,.12),transparent 60%),radial-gradient(900px 500px at 90% 0%,rgba(25,227,255,.10),transparent 60%),var(--bg);color:#fff;min-height:100vh;padding:22px 16px}
+  .wrap{max-width:980px;margin:0 auto}
+  header{text-align:center;margin:14px 0 22px}
+  header .logo{font-size:2.2rem}
+  header h1{font-size:1.7rem;margin-top:6px}
+  header p{color:var(--gr);margin-top:8px;font-size:.95rem;line-height:1.5}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:0 auto 22px;font-size:.82rem;color:var(--gr)}
+  .flow b{color:#fff;background:var(--card);border:1px solid var(--bd);border-radius:99px;padding:6px 12px}
+  .flow span{color:var(--ac);font-weight:800}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  .card .ico{font-size:2.4rem}
+  .card h2{font-size:1.25rem}
+  .card .sub{color:var(--ac);font-weight:700;font-size:.85rem}
+  .card.cyan .sub{color:var(--cyan)}
+  .card p{color:var(--gr);font-size:.9rem;line-height:1.55;flex:1}
+  .card ul{color:var(--gr);font-size:.85rem;line-height:1.7;padding-left:18px}
+  .btn{display:block;text-align:center;text-decoration:none;font-weight:800;font-size:1rem;padding:14px 16px;border-radius:12px;border:1px solid rgba(0,255,136,.5);background:rgba(0,255,136,.14);color:var(--ac)}
+  .btn:hover{background:rgba(0,255,136,.24)}
+  .card.cyan .btn{border-color:rgba(25,227,255,.5);background:rgba(25,227,255,.12);color:var(--cyan)}
+  .card.cyan .btn:hover{background:rgba(25,227,255,.22)}
+  .file{font-size:.72rem;color:var(--gr);text-align:center}
+  .file code{background:#07090f;border:1px solid var(--bd);border-radius:6px;padding:2px 7px;color:#cfd6e6}
+  .note{margin-top:18px;background:#07090f;border:1px solid var(--bd);border-radius:14px;padding:14px 16px;color:var(--gr);font-size:.85rem;line-height:1.6;text-align:center}
+  .note b{color:#fff}
+  .extra{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:16px}
+  .extra a{color:var(--gr);text-decoration:none;border:1px solid var(--bd);background:var(--card);border-radius:99px;padding:8px 14px;font-size:.82rem;font-weight:700}
+  .extra a:hover{color:#fff;border-color:rgba(255,255,255,.35)}
+  footer{text-align:center;color:var(--gr);font-size:.75rem;margin-top:20px}
 </style>
 </head>
 <body>
+<div class="wrap">
+  <header>
+    <div class="logo">🎯</div>
+    <h1>Dartly Arena</h1>
+    <p>Gateway zwischen Kamera-App und KI-Trainer.<br>Erst aufnehmen, dann im Trainer prüfen und trainieren – nur die Spitze wird erkannt (Tip-only).</p>
+  </header>
 
-  <div class="container">
-    <header>
-      <h1>Dartly Arena</h1>
-      <p class="subtitle">Zentrales Steuerungs- und Analyse-Dashboard</p>
-    </header>
-
-    <div class="grid">
-      <!-- Verknüpfung zu camera_tablet.html -->
-      <a href="camera_tablet.html" class="card">
-        <div class="icon-box">
-          <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" /></svg>
-        </div>
-        <h2>Tablet Empfänger</h2>
-        <p class="desc">Board-Setup, Live-Stream Ansicht, Treffer-Tracking und Spielanalyse.</p>
-      </a>
-
-      <!-- Verknüpfung zu camera_stream.html -->
-      <a href="camera_stream.html" class="card">
-        <div class="icon-box">
-          <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18.5h2"/></svg>
-        </div>
-        <h2>Handy Kamera</h2>
-        <p class="desc">Nutze dein Smartphone als stabile Board-Kamera mit Fernsteuerung für Zoom und Licht.</p>
-      </a>
-
-      <!-- Verknüpfung zu ai_trainer.html -->
-      <a href="ai_trainer.html" class="card">
-        <div class="icon-box">
-          <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10H12V2z"/><path d="M12 2a10 10 0 0 1 10 10h-10V2z"/><circle cx="12" cy="12" r="3"/></svg>
-        </div>
-        <h2>KI-Trainer v2</h2>
-        <p class="desc">Trainiere und teste neuronale Netze zur automatischen Dart- und Board-Erkennung.</p>
-      </a>
-    </div>
-
-    <footer>
-      DARTLY SYSTEM ARCHITECTURE
-    </footer>
+  <div class="flow">
+    <b>1 · 🎥 Kamera</b><span>→</span>
+    <b>2 · 💾 Datensatz-ZIP</b><span>→</span>
+    <b>3 · 🧠 KI-Trainer</b><span>→</span>
+    <b>4 · 📦 Modell</b>
   </div>
 
-  <!-- Service Worker Registrierung -->
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js')
-          .then((reg) => console.log('Service Worker erfolgreich registriert:', reg.scope))
-          .catch((err) => console.log('Service Worker Registrierung fehlgeschlagen:', err));
-      });
-    }
-  </script>
+  <div class="grid">
+    <section class="card cyan">
+      <div class="ico">🎥</div>
+      <h2>Kamera-App</h2>
+      <div class="sub">Dartly Arena 1.11 · camera_tablet</div>
+      <p>Webcam startet sofort beim Öffnen der Kamera-Seite – keine Web-Verbindung nötig. Pro Aufnahme wird genau ein Screenshot einer zufällig gewählten Kamera (mal 1, mal 2, mal 3) mit den erkannten Spitzen-Annotationen im Datensatz gespeichert.</p>
+      <ul>
+        <li>Kalibrier-Spinne &amp; Triangulation (3 Kameras)</li>
+        <li>1 Screenshot/Aufnahme, zufällig Kamera 1/2/3</li>
+        <li>Export: nur Klasse 0 <b>dart_tip</b> (Tip-only)</li>
+      </ul>
+      <a class="btn" id="link-camera" href="camera_tablet.html">🎥 Kamera-App öffnen</a>
+      <div class="file">Datei: <code>camera_tablet.html</code> · alternativ <a style="color:var(--cyan)" href="Dartly%20Arena%201.11.html">Dartly Arena 1.11.html</a></div>
+    </section>
 
+    <section class="card">
+      <div class="ico">🧠</div>
+      <h2>KI-Trainer</h2>
+      <div class="sub">Unified Dart AI Trainer 1.4 · TIP-ONLY</div>
+      <p>Datensatz-ZIP aus der Kamera-App laden, Spitzen im Vollbild-Editor prüfen, Spinne über die Kalibrierung legen und das Tip-only-Modell trainieren. Flights werden nicht mehr erkannt.</p>
+      <ul>
+        <li>Kalibrier-Spinne wie in der Kamera-App</li>
+        <li>Annotationen im Vollbild, Abschnitte einklappbar</li>
+        <li>1 Heatmap nur für Spitzen · Kameras 1/2/3 getrennt</li>
+      </ul>
+      <a class="btn" id="link-trainer" href="ai_trainer.html">🧠 KI-Trainer öffnen</a>
+      <div class="file">Datei: <code>ai_trainer.html</code> · alternativ <a style="color:var(--ac)" href="Unified%20Dart%20AI%20Trainer%201.4%20TIP-ONLY.html">Trainer 1.4 TIP-ONLY</a></div>
+    </section>
+  </div>
+
+  <div class="extra">
+    <a href="darts-dataset_tiponly.zip">💾 Beispiel-Datensatz (Tip-only, ZIP)</a>
+    <a href="camera_tablet.html">🎥 Direkt zur Kamera</a>
+    <a href="ai_trainer.html">🧠 Direkt zum Trainer</a>
+  </div>
+
+  <div class="note">
+    <b>So geht der Datensatz rüber:</b> In der Kamera-App auf der Datensatz-Seite „ZIP laden“ klicken und die Datei herunterladen – dann im KI-Trainer über „ZIP laden“ importieren. Die drei Dateien (<b>index.html</b>, <b>camera_tablet.html</b>, <b>ai_trainer.html</b>) einfach zusammen in denselben Ordner legen (z. B. GitHub Pages), dann startet diese Seite als Gateway.
+  </div>
+
+  <footer>Dartly Arena 1.11 · Unified Dart AI Trainer 1.4 TIP-ONLY · Nur die Spitze, kein Flight.</footer>
+</div>
+
+<script>
+(function(){
+  // Falls die kurzen Dateinamen (camera_tablet.html / ai_trainer.html) nicht existieren,
+  // automatisch auf die langen Versions-Dateinamen ausweichen – so geht die Gateway-Seite
+  // sowohl im Ordner mit Kurz-Namen als auch direkt im Output-Ordner.
+  var candidates = {
+    'link-camera': ['camera_tablet.html', 'Dartly%20Arena%201.11.html', 'Dartly%20Arena%201.10.html'],
+    'link-trainer': ['ai_trainer.html', 'Unified%20Dart%20AI%20Trainer%201.4%20TIP-ONLY.html', 'Unified%20Dart%20AI%20Trainer%201.3%20TIP-ONLY.html']
+  };
+  Object.keys(candidates).forEach(function(id){
+    var a = document.getElementById(id);
+    if (!a) return;
+    var list = candidates[id], i = 0;
+    function probe(){
+      if (i >= list.length) return;
+      var url = list[i++];
+      fetch(url, { method: 'HEAD' }).then(function(r){
+        if (r.ok) { a.href = url; }
+        else probe();
+      }).catch(function(){ probe(); });
+    }
+    probe();
+  });
+})();
+</script>
 </body>
 </html>

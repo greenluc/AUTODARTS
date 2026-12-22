@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Unified Dart AI Trainer 1.3 – Tip-only</title>
+<title>Unified Dart AI Trainer 1.4 – Tip-only</title>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
@@ -55,14 +55,26 @@ textarea{width:100%;height:90px;background:#07090f;color:#cfd6e6;border:1px soli
 @media(max-width:900px){#app{grid-template-columns:1fr}#nav{position:static;flex-direction:row;overflow-x:auto}#nav .logo,#bar{display:none}.edit{grid-template-columns:1fr}}
 .big{padding:14px;font-size:1rem}#steps div{padding:5px 8px;font-size:.82rem;border-left:3px solid var(--bd);margin:3px 0}
 details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}details .row{justify-content:flex-start;margin-top:6px}
+
+/* v1.4: einklappbare Card-Abschnitte + Vollbild-Editor */
+.card h2{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.collapse-btn{background:rgba(255,255,255,.08);border:1px solid var(--bd);color:#fff;border-radius:7px;width:28px;height:24px;cursor:pointer;font-size:.8rem;line-height:1;flex:0 0 auto}
+.collapse-btn:hover{background:rgba(255,255,255,.18)}
+.card-sec{display:flex;flex-direction:column;gap:9px}
+.card-sec.collapsed .sec-body{display:none}
+.sec-body{display:flex;flex-direction:column;gap:9px}
+#s-edit .card:fullscreen{background:var(--bg);overflow:auto;padding:14px}
+#s-edit .card:fullscreen #cv{max-width:100%;max-height:calc(100vh - 210px)}
+#s-edit .card.fs-fake{position:fixed;inset:0;z-index:9998;background:var(--bg);overflow:auto;padding:14px}
+#s-edit .card.fs-fake #cv{max-width:100%;max-height:calc(100vh - 210px)}
 </style>
 </head>
 <body>
 <div style="max-width:1250px;margin:0 auto 10px;background:linear-gradient(100deg,rgba(0,255,136,.13),rgba(77,171,247,.08));border:1px solid rgba(0,255,136,.35);border-radius:14px;padding:12px 14px">
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
-    <div><b style="font-size:1.05rem">🎯 Unified Dart AI Trainer 1.3 · TIP-ONLY</b>
-    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Gemeinsames Datenformat mit Dartly Arena 1.10 · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt (1 Heatmap) · kein Flight mehr · Ziel: <b style="color:#fff">1.000 geprüfte Bilder</b></div></div>
-    <span style="background:#00ff88;color:#04120a;font-weight:800;font-size:.7rem;letter-spacing:.08em;padding:4px 10px;border-radius:99px">v1.3 TIP-ONLY</span>
+    <div><b style="font-size:1.05rem">🎯 Unified Dart AI Trainer 1.4 · TIP-ONLY</b>
+    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Gemeinsames Datenformat mit Dartly Arena 1.11 (1 Screenshot/Aufnahme, Tip-only) · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt (1 Heatmap) · kein Flight mehr · Ziel: <b style="color:#fff">1.000 geprüfte Bilder</b></div></div>
+    <span style="background:#00ff88;color:#04120a;font-weight:800;font-size:.7rem;letter-spacing:.08em;padding:4px 10px;border-radius:99px">v1.4 TIP-ONLY</span>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
     <button class="btn ac" id="v13-yolo" type="button">🔎 YOLO / data.yaml / ZIP gründlich prüfen</button>
@@ -96,10 +108,10 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 </section>
 
 <section class="scr" id="s-edit"><div class="edit">
-<div class="card"><div class="row"><span id="cnt" class="sm"></span><span id="prog" class="sm"></span></div>
+<div class="card"><div class="row"><span id="cnt" class="sm"></span><span id="prog" class="sm"></span><button class="btn ac" id="b-fs" type="button">⛶ Vollbild annotieren</button></div>
 <div class="cbox"><canvas id="cv" width="640" height="480"></canvas></div>
 <div class="row"><button class="btn" id="b-prev">◀</button><button class="btn ac" id="b-chk">✔ Geprüft &amp; weiter (Enter)</button><button class="btn" id="b-nextrev">⏭ Nächstes ungeprüftes</button><button class="btn" id="b-active">🎯 Unsichere zuerst</button><button class="btn" id="b-next">▶</button></div>
-<p class="sm">Klick = Spitze setzen, ziehen = verschieben, Entf = letzte Spitze löschen, ←/→ = Bild wechseln, Enter = geprüft. (Tip-only: kein Flight mehr.)</p></div>
+<p class="sm">Klick = Spitze setzen, ziehen = verschieben, Entf = letzte Spitze löschen, ←/→ = Bild wechseln, Enter = geprüft. (Tip-only: kein Flight mehr. ⛶-Button oben = Vollbild annotieren, Esc beendet.)</p></div>
 <div class="card">
 <h2>Annotation</h2>
 <div class="row"><div class="row"><button class="btn on" id="m-tip" style="color:#ff8787">🎯 Spitze (nur Spitze)</button></div><span id="slot" class="sm"></span></div>
@@ -108,6 +120,7 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <p class="sm" id="cal"></p><p class="sm">Kalibrierung nach camera_tablet: dieselben 19 Anker (Bull, Single-Bull-Rand, 10 Doppel-Außenpunkte, 7 Triple-Außenpunkte), OpenCV-Autodetektion, robuste Homographie mit geometrischer Verfeinerung, Ausreißerprüfung und perspektivisches Board-Overlay. Auto-Kalibrierung benötigt OpenCV.js/Internet.</p>
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-acal">🤖 Auto</button><button class="btn" id="b-cedit">✏️ Punkte bearbeiten</button><button class="btn" id="b-cal">🔁 Manuell neu</button><button class="btn" id="b-calall">⇉ Auf alle (gleiche Größe)</button><button class="btn dg" id="b-calx">✕</button></div>
 <label><input type="checkbox" id="ovl" checked> Board-Overlay anzeigen</label>
+<label><input type="checkbox" id="spider" checked> 🕷 Spinne anzeigen (wie Kamera-App)</label>
 <h2>Vorschläge</h2>
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-math">🧮 Darts erkennen (Pixeldifferenz)</button><button class="btn" id="b-pred">🔍 KI-Modell testen</button><button class="btn ac" id="b-heat">🌈 Spitzen-Heatmap Vollbild</button><button class="btn" id="b-take">✔ Vorschlag übernehmen</button><button class="btn" id="b-nnall">🤖 KI-Vorschläge für alle ungeprüften</button></div>
 <details><summary>Erweitert (Referenz &amp; Stapel)</summary><div class="row"><button class="btn" id="b-ref">⭐ Dieses Bild = leeres Board</button><button class="btn" id="b-med">🧮 Median-Hintergrund</button><button class="btn" id="b-mall">🧮 Mathe: alle Bilder</button><button class="btn" id="b-acc">✔ Alle Vorschläge übernehmen</button></div></details>
@@ -1328,9 +1341,30 @@ addEventListener('pointerup',()=>{if(drag){drag=null;updateUI()}});
 
 function mk(x,y,col,t,s){cx.beginPath();cx.arc(x,y,3*s,0,7);cx.fillStyle=col;cx.fill();cx.lineWidth=1.2*s;cx.strokeStyle='#fff';cx.stroke();
  if(t){cx.font=`600 ${10*s}px sans-serif`;cx.lineWidth=2.5*s;cx.strokeStyle='#000c';cx.fillStyle='#fff';cx.strokeText(t,x+5*s,y-4*s);cx.fillText(t,x+5*s,y-4*s)}}
+function drawSpider(it,W,H,s){
+ // Kalibrier-Spinne wie in der Kamera-App (drawBoardOverlay): 20 radiale Drahtlinien
+ // vom Single-Bull-Rand bis zum Doppel-Außenrand + Sektorzahlen außen, perspektivisch
+ // über die 19-Punkt-Kalibrierung ins Bild projiziert.
+ const P=(x,y)=>{const q=calUnmap(it.cal,{x,y});return Array.isArray(q)?{x:q[0],y:q[1]}:q};
+ cx.save(); cx.strokeStyle='rgba(25,227,255,.95)'; cx.lineWidth=Math.max(1.5,1.6*s); cx.lineCap='round';
+ for(let k=0;k<20;k++){const t=(9+18*k-90)*Math.PI/180;
+  const a=P(15.9/170*Math.cos(t),15.9/170*Math.sin(t)),b=P(Math.cos(t),Math.sin(t));
+  if(!a||!b)continue;
+  cx.beginPath(); cx.moveTo(a.x*W,a.y*H); cx.lineTo(b.x*W,b.y*H); cx.stroke();}
+ cx.font=`700 ${Math.max(12,15*s)}px sans-serif`; cx.textAlign='center'; cx.textBaseline='middle';
+ const c0=P(0,0);
+ for(let k=0;k<20;k++){const t=(18*k-90)*Math.PI/180,p=P(1.24*Math.cos(t),1.24*Math.sin(t));
+  if(!p||!c0)continue;
+  const px=p.x*W,py=p.y*H;
+  cx.save(); cx.translate(px,py); cx.rotate(Math.atan2(py-c0.y*H,px-c0.x*W)+Math.PI/2);
+  cx.lineWidth=3*s; cx.strokeStyle='rgba(0,0,0,.9)'; cx.strokeText(SECT[k],0,0);
+  cx.fillStyle='#19e3ff'; cx.fillText(SECT[k],0,0); cx.restore();}
+ cx.restore();
+}
 function draw(){const it=ds[cur];if(!it){cnv.width=640;cnv.height=480;cx.fillStyle='#8a8d9b';cx.font='15px sans-serif';cx.textAlign='center';cx.fillText('Bilder oder ZIP laden, um zu starten',320,240);return}
  const W=it.img.naturalWidth,H=it.img.naturalHeight;if(cnv.width!==W||cnv.height!==H){cnv.width=W;cnv.height=H}cx.drawImage(it.img,0,0);const s=Math.max(1,W/640);
- if(it.cal&&$('ovl').checked){cx.strokeStyle='rgba(120,200,255,.6)';cx.lineWidth=1*s;[6.35,15.9,99,107,162,170].forEach(r=>{cx.beginPath();for(let k=0;k<=72;k++){const t=k*Math.PI/36,q=calUnmap(it.cal,{x:r/170*Math.cos(t),y:r/170*Math.sin(t)});k?cx.lineTo(q[0]*W,q[1]*H):cx.moveTo(q[0]*W,q[1]*H)}cx.stroke()})}
+ if(it.cal&&$('ovl').checked){cx.strokeStyle='rgba(120,200,255,.6)';cx.lineWidth=1*s;[6.35,15.9,99,107,162,170].forEach(r=>{cx.beginPath();for(let k=0;k<=72;k++){const t=k*Math.PI/36,q=calUnmap(it.cal,{x:r/170*Math.cos(t),y:r/170*Math.sin(t)}),qx=Array.isArray(q)?q[0]:q.x,qy=Array.isArray(q)?q[1]:q.y;k?cx.lineTo(qx*W,qy*H):cx.moveTo(qx*W,qy*H)}cx.stroke()})}
+ if(it.cal&&$('spider')&&$('spider').checked)drawSpider(it,W,H,s);
  calPts.forEach((p,i)=>mk(p.x*W,p.y*H,'#ffd43b',''+(i+1),s));
  if(calEdit&&it.cal)it.cal.pts.forEach((p,i)=>mk(p.x*W,p.y*H,'#ffd43b',''+(i+1),s));
  it.darts.forEach((d,i)=>{if(d.tip)mk(d.tip.x*W,d.tip.y*H,'#ff4757','S'+(i+1)+' '+seg(it,d.tip),s)});
@@ -1581,5 +1615,54 @@ window.DartTrainer13={version:"1.3",thousandReport:thousandReport,yoloCheck:yolo
 })();
 </script>
 
+
+<script id="v14-js">
+(function(){
+"use strict";
+function $(id){return document.getElementById(id)}
+/* --- Einklappbare Abschnitte: je Card wird der Inhalt nach den H2-Ueberschriften in
+   Abschnitte gruppiert; jeder Abschnitt bekommt einen ▾/▸-Knopf (Zustand wird gespeichert). --- */
+var KEY='trainer14_collapsed_v1', saved={};
+try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+document.querySelectorAll('.card').forEach(function(card){
+  var sections=[],cur=null;
+  Array.prototype.slice.call(card.children).forEach(function(ch){
+    if(ch.tagName==='H2'){cur={h2:ch,body:document.createElement('div')};cur.body.className='sec-body';sections.push(cur);}
+    else if(cur){cur.body.appendChild(ch);}
+  });
+  if(!sections.length)return;
+  sections.forEach(function(sec,si){
+    var wrap=document.createElement('div');wrap.className='card-sec';
+    var key=((sec.h2.textContent||'').trim().replace(/\s+/g,' ').slice(0,40))||('s'+si);
+    sec.h2.parentNode.insertBefore(wrap,sec.h2);
+    wrap.appendChild(sec.h2); wrap.appendChild(sec.body);
+    var btn=document.createElement('button'); btn.type='button'; btn.className='collapse-btn';
+    btn.setAttribute('aria-label','Abschnitt ein-/ausklappen');
+    sec.h2.appendChild(btn);
+    var collapsed=(saved[key]===1)||(saved[key]===undefined&&/protokoll/i.test(key));
+    function paint(){wrap.classList.toggle('collapsed',collapsed);btn.textContent=collapsed?'▸':'▾';btn.title=collapsed?'Abschnitt ausklappen':'Abschnitt einklappen';}
+    paint();
+    btn.onclick=function(ev){ev.stopPropagation();collapsed=!collapsed;saved[key]=collapsed?1:0;try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}paint();};
+  });
+});
+/* --- Vollbild-Editor: ganze Editor-Card in Vollbild (Esc beendet), Pointer-Koordinaten
+   bleiben korrekt, weil draw()/onpointerdown die Canvas-Größe aus dem Seitenverhältnis lesen. --- */
+var fsBtn=$('b-fs'), editCard=document.querySelector('#s-edit .card');
+function redrawSoon(){setTimeout(function(){try{draw()}catch(e){}},60)}
+function fsPaint(){var on=document.fullscreenElement===editCard||(editCard&&editCard.classList.contains('fs-fake'));if(fsBtn)fsBtn.textContent=on?'✕ Vollbild schließen':'⛶ Vollbild annotieren';redrawSoon();}
+if(fsBtn&&editCard){
+  fsBtn.onclick=function(){
+    try{
+      if(document.fullscreenElement){document.exitFullscreen();}
+      else if(editCard.requestFullscreen){editCard.requestFullscreen();}
+      else{editCard.classList.toggle('fs-fake');fsPaint();}
+    }catch(e){editCard.classList.toggle('fs-fake');fsPaint();}
+  };
+}
+document.addEventListener('fullscreenchange',fsPaint);
+var sp=$('spider'); if(sp)sp.onchange=function(){try{draw()}catch(e){}};
+try{log('Trainer 1.4: Spinne (wie Kamera-App) im Editor + Vollbild-Button + einklappbare Abschnitte aktiv.')}catch(e){}
+})();
+</script>
 </body>
 </html>

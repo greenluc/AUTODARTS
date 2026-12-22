@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Dartly Arena – Control Center v1.10</title>
+    <title>Dartly Arena – Control Center v1.11</title>
     <meta name="app-version" content="v1.10">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
@@ -1149,11 +1149,11 @@
         <section class="screen-panel" id="dataset-screen">
           <div class="page narrow">
             <div class="panel">
-              <div class="panel-head"><h3>Trainingsbilder</h3><p>Nach jeder Aufnahme wird von jeder aktiven Kamera ein getrenntes Bild gespeichert, mit Metadaten und Labels (Spitze + Dart) für die Objekterkennung. Die Bilder sind unverändert, ohne eingezeichnete Markierungen.</p></div>
+              <div class="panel-head"><h3>Trainingsbilder</h3><p>Nach jeder Aufnahme wird genau <b>ein Screenshot</b> gespeichert – von einer <b>zufällig gewählten</b> Kamera (mal Kamera 1, mal 2, mal 3) – mit den bereits erkannten Spitzen-Markierungen direkt im Bild. Dazu kommen Metadaten und Labels nur für die Spitze (Tip-only, Klasse 0) für den KI-Trainer.</p></div>
               <div class="ds-hero"><span class="ds-badge" id="ds-count-main">0 Bilder im Datensatz</span><span class="ds-flash" id="ds-flash" aria-live="polite"></span></div>
               <div class="opt-row">
                 <label class="cam-toggle-label"><input type="checkbox" id="ds-auto" checked><span>Auto-Speichern nach 3 Darts</span></label>
-                <span class="opt-note">Speichert nach jeder vollständigen Aufnahme (3 triangulierte Darts) automatisch je ein Bild pro Kamera.</span>
+                <span class="opt-note">Speichert nach jeder vollständigen Aufnahme automatisch genau einen Screenshot einer zufällig gewählten Kamera (mal Kamera 1, mal 2, mal 3) mit den erkannten Annotationen – nicht mehr drei Bilder.</span>
               </div>
               <div class="action-row">
                 <button class="btn-action btn-primary" id="ds-export-main" type="button">ZIP laden</button>
@@ -1239,8 +1239,9 @@
     <!-- SCRIPT CONTAINER -->
     <script>
 /* ===== Dartly Arena – Version & Cache-Update ===== */
-const APP_VERSION = 'v1.9';
+const APP_VERSION = 'v1.11';
 const CHANGELOG = [
+  ['v1.11', 'Kamera-Seite startet die Webcam sofort automatisch (keine Web-Verbindung noetig) · Datensatz: pro Aufnahme genau EIN Screenshot mit den erkannten Spitzen-Annotationen statt drei Bilder · Export Tip-only (nur Klasse 0 dart_tip) mit Kalibrierpunkten fuer den Trainer'],
   ['v1.9', 'Schnellere Zählung (fehlt eine Kamera, wird nach 0,7 s mit den übrigen gezählt und später verfeinert), Erkennungsstatistik (Aufnahmen mit 3 Darts, Bestätigung, Zeit bis Zählung, Sichtquote und Geister je Kamera, automatische Hinweise), Einzelkamera-Rettung für sichere Treffer, die keine zweite Kamera bestätigt, Datensatz-Aufnahme wartet auf die verfeinerte Triangulation'],
   ['v1.8', 'Zuverlässige Erkennung aller 3 Darts: Abgleich der Kameras mit der Triangulation (Geister-Treffer werden aus der Kamera entfernt, damit sie nicht „voll“ ist und den echten 3. Dart verpasst), späte Kameras werden nachträglich zugeordnet, Doppelmeldungen desselben Darts werden verworfen, bei uneiniger 3. Kamera zählt die beste Zweier-Kombination, Bilanz je Kamera im Status'],
   ['v1.7', 'Erkennungspunkt nur noch als kleiner Punkt (ohne Kreis), Entzerrung mit größerem Bildausschnitt für den realen Zahlenring, Anzeige der Aufnahme (Pips) aus der Triangulation, Datensatz: je Aufnahme getrennte Bilder aller Kameras mit Metadaten und Objekterkennungs-Labels (Spitze + Dart, aus der Triangulation in jede Kamera zurückprojiziert)'],
@@ -3761,17 +3762,17 @@ const Dataset = {
     for (let gi=0;gi<groups.length;gi++) for (const x of groups[gi].items) {
       const row=x.r,m=row.meta||{},split=valGroups.has(gi)?'val':'train',nm=`frame_${String(++seq).padStart(5,'0')}_g${String(m.groupId??0).padStart(4,'0')}_${String(m.camera||'cam').replace(/[^A-Za-z0-9]+/g,'')}.jpg`,imgPath=`images/${split}/${nm}`;
       files.push({name:imgPath,data:new Uint8Array(await row.blob.arrayBuffer())});
-      const darts=(Array.isArray(m.ann)&&m.ann.length)?m.ann.filter(a=>a.tipPx&&a.endPx).map(a=>({tip:{x:a.tipPx.x/Math.max(1,m.w),y:a.tipPx.y/Math.max(1,m.h)},flight:{x:a.endPx.x/Math.max(1,m.w),y:a.endPx.y/Math.max(1,m.h)}})):(Array.isArray(m.darts)?m.darts:[]).filter(d=>d.tip&&d.flight).map(d=>({tip:{x:d.tip.x/Math.max(1,m.w),y:d.tip.y/Math.max(1,m.h)},flight:{x:d.flight.x/Math.max(1,m.w),y:d.flight.y/Math.max(1,m.h)}}));
+      const darts=(Array.isArray(m.ann)&&m.ann.length)?m.ann.filter(a=>a.tipPx).map(a=>({tip:{x:a.tipPx.x/Math.max(1,m.w),y:a.tipPx.y/Math.max(1,m.h)}})):(Array.isArray(m.darts)?m.darts:[]).filter(d=>d.tip).map(d=>({tip:{x:d.tip.x/Math.max(1,m.w),y:d.tip.y/Math.max(1,m.h)}}));
       const lines=[]; const fmtBox=(c,b)=>`${c} ${b.xc.toFixed(6)} ${b.yc.toFixed(6)} ${b.w.toFixed(6)} ${b.h.toFixed(6)}`;
-      if(Array.isArray(m.ann)&&m.ann.length){ for(const a of m.ann){ if(a.tipBox)lines.push(fmtBox(0,a.tipBox)); if(a.dartBox)lines.push(fmtBox(1,a.dartBox)); } }
-      else for(const d of (m.darts||[])){const bb=this.bbox(d,m.w||1,m.h||1);if(bb)lines.push(fmtBox(1,bb))}
+      if(Array.isArray(m.ann)&&m.ann.length){ for(const a of m.ann){ if(a.tipBox)lines.push(fmtBox(0,a.tipBox)); } }
+      else for(const d of (m.darts||[])){ if(d.tip){ const hs=0.012; lines.push(fmtBox(0,{xc:Math.min(1,Math.max(0,d.tip.x/Math.max(1,m.w))),yc:Math.min(1,Math.max(0,d.tip.y/Math.max(1,m.h))),w:hs*2,h:hs*2})); } }
       files.push({name:`datasets/darts/labels/${split}/${nm.replace('.jpg','.txt')}`,data:enc.encode(lines.join('\n')+(lines.length?'\n':''))});
       files.push({name:`datasets/darts/meta/${nm.replace('.jpg','.json')}`,data:enc.encode(JSON.stringify(m,null,1))});
-      annotations.push({path:imgPath,name:nm,split,auto:true,rev:false,darts,meta:{camera:m.camera||'unknown',confidence:m.darts?.map(d=>d.conf??null),unsure:m.darts?.some(d=>d.unsure)||false}});
+      annotations.push({path:imgPath,name:nm,split,auto:true,rev:false,darts,captureGroup:m.groupId!=null?('g'+String(m.groupId).padStart(4,'0')):null,screenshot:!!m.screenshot,cal:m.cal||null,meta:{camera:m.camera||'unknown',confidence:m.darts?.map(d=>d.conf??null),unsure:m.darts?.some(d=>d.unsure)||false}});
     }
     files.push({name:'annotations.json',data:enc.encode(JSON.stringify({format:'dart-ai-annotations',version:2,annotations},null,2))});
-    files.push({ name: 'datasets/darts/data.yaml', data: enc.encode('path: .\ntrain: images/train\nval: images/val\nnames:\n  0: dart_tip\n  1: dart\n') });
-    files.push({name:'README-AI-TRAINER.txt',data:enc.encode('Dartly Kamera-Datensatz\n\nEnthält Bilder, YOLO-Labels, Metadaten und annotations.json für den Dart-KI-Trainer.\nKlassen: 0 = dart_tip (Spitze/Einschlagpunkt, festes Quadrat von ca. 16 mm), 1 = dart (ganzer Dart, Spitze bis Flight-Ende).\nJe Aufnahme gibt es von jeder aktiven Kamera ein eigenes Bild (gleiche groupId in meta/*.json, Dateiname enthält Gruppe und Kamera). Die Labels stammen aus der Triangulation und sind in jede Kamera zurückprojiziert; in meta/*.json stehen je Dart Score, Koordinate in mm, genutzte Kameras, Methode, Streuung, Steckwinkel sowie Kalibrierung und Kameraposition.\nDie Aufnahmegruppen einer Kamera-Session bleiben gemeinsam in TRAIN oder VAL.\nAlle automatisch erfassten Dart-Markierungen sind zunächst ungeprüft (auto=true, rev=false). Im Trainer kontrollieren/korrigieren und mit „Geprüft“ bestätigen, bevor sie trainiert werden.\nFür verschiedene Kameraperspektiven und Dartboards genügend unabhängige Sessions in TRAIN und VAL sammeln.\n')});
+    files.push({ name: 'datasets/darts/data.yaml', data: enc.encode('path: .\ntrain: images/train\nval: images/val\nnames:\n  0: dart_tip\n') });
+    files.push({name:'README-AI-TRAINER.txt',data:enc.encode('Dartly Kamera-Datensatz (ab 1.11: EIN Screenshot pro Aufnahme)\n\nEnthält Bilder, YOLO-Labels, Metadaten und annotations.json für den Dart-KI-Trainer.\nKlasse: 0 = dart_tip (nur die Spitze / Einschlagpunkt, festes Quadrat von ca. 16 mm). Kein Flight mehr.\nJe Aufnahme wird genau EIN Screenshot gespeichert (zufällig gewählte Kamera: mal Kamera 1, mal 2, mal 3), mit den bereits erkannten Spitzen-Markierungen direkt im Bild eingezeichnet. Die Annotationen stehen zusätzlich in meta/*.json (tipPx, tipBox) und in annotations.json (darts[].tip, normalisiert) sowie die 19 Kalibrierpunkte (cal.pts) für die Board-Spinne im Trainer.\nDie Labels stammen aus der Triangulation und werden in die zufällig gewählte Kamera zurückprojiziert; in meta/*.json stehen je Dart Score, Koordinate in mm, genutzte Kameras, Methode, Streuung, Steckwinkel sowie Kalibrierung und Kameraposition.\nDie Aufnahmegruppen bleiben gemeinsam in TRAIN oder VAL.\nAlle automatisch erfassten Dart-Markierungen sind zunächst ungeprüft (auto=true, rev=false). Im Trainer kontrollieren/korrigieren und mit \u201eGeprüft\u201c bestätigen, bevor sie trainiert werden.\nFür verschiedene Kameraperspektiven und Dartboards genügend unabhängige Sessions in TRAIN und VAL sammeln.\n')});
     return this.zip(files);
   }
 };
@@ -4813,7 +4814,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       'rectified-screen': ['Entzerrte Ansicht', 'Alle Kameras als Draufsicht – 90° senkrecht auf das Board.'],
       'board-screen': ['Trefferbild', 'Erkannte Treffer auf dem Dartboard und Wurfverlauf.'],
       'dataset-screen': ['Datensatz', 'Gespeicherte Trainingsbilder verwalten.'],
-      'connect-screen': ['Verbindung', 'Kamera-Handys per QR-Code oder Pairing-Code verbinden.'],
+      'connect-screen': ['Verbindung (optional)', 'Webcams starten automatisch auf der Kamera-Seite. Diese Seite ist nur noch ein Fallback für Handy/WebRTC.'],
       'tools-screen': ['Analyse & Referenz', 'Videos und Screenshots prüfen, Referenzbilder setzen.']
     };
     const screenButtons = [...document.querySelectorAll('[data-screen]')];
@@ -4830,6 +4831,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       $('screen-sub').textContent = meta[1];
       const panel = document.getElementById(targetScreen); if (panel) panel.scrollTop = 0;
       requestAnimationFrame(() => engines.forEach(e => e.layoutOverlays()));
+      if (targetScreen === 'cameras-screen' && typeof autoStartLocalWebcams === 'function') autoStartLocalWebcams();
     }));
 
     function drawDartboard(svg) {
@@ -5155,12 +5157,21 @@ document.addEventListener('DOMContentLoaded', async () => {
       const v = engine.video; if (!v || !v.videoWidth || v.readyState < 2) return;
       try {
         const sc = Math.min(1, 2560 / v.videoWidth), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc);
-        const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(v, 0, 0, w, h);
-        const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx2 = cv.getContext('2d'); cx2.drawImage(v, 0, 0, w, h);
         const k = w / engine.camSize.w, pt = p => (p ? { x: +(p.x * k).toFixed(1), y: +(p.y * k).toFixed(1) } : null);
-        const meta = { camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
+        const rad = Math.max(10, Math.round(Math.min(w, h) * 0.012));
+        cx2.lineWidth = Math.max(2, rad * 0.22); cx2.strokeStyle = '#ff4757';
+        (engine.turnDarts || []).forEach((d, i) => { if (!d.tip) return; const x = d.tip.x * k, y = d.tip.y * k;
+          cx2.beginPath(); cx2.arc(x, y, rad, 0, Math.PI * 2); cx2.stroke();
+          cx2.beginPath(); cx2.moveTo(x - rad * 1.5, y); cx2.lineTo(x - rad * 0.5, y); cx2.moveTo(x + rad * 0.5, y); cx2.lineTo(x + rad * 1.5, y); cx2.moveTo(x, y - rad * 1.5); cx2.lineTo(x, y - rad * 0.5); cx2.moveTo(x, y + rad * 0.5); cx2.lineTo(x, y + rad * 1.5); cx2.stroke();
+          cx2.font = `700 ${Math.max(14, rad)}px Inter, sans-serif`; cx2.textAlign = 'left'; cx2.textBaseline = 'bottom';
+          const txt = `${i + 1}. ${d.label || ''}${d.points != null ? ' · ' + d.points + ' Pkt' : ''}`;
+          cx2.strokeStyle = 'rgba(0,0,0,.85)'; cx2.lineWidth = Math.max(3, rad * 0.3); cx2.strokeText(txt, x + rad * 1.2, y - rad * 0.8); cx2.fillStyle = '#fff'; cx2.fillText(txt, x + rad * 1.2, y - rad * 0.8); cx2.strokeStyle = '#ff4757'; });
+        const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
+        const meta = { screenshot: true, singlePerTurn: true, camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
           darts: engine.turnDarts.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd),
             board: d.board ? { x: +d.board.x.toFixed(2), y: +d.board.y.toFixed(2) } : null, tiltDeg: d.tiltDeg != null ? +d.tiltDeg.toFixed(1) : null })) };
+        meta.ann = engine.turnDarts.map((d, i) => ({ dart: i + 1, label: d.label, points: d.points ?? null, tipPx: pt(d.tip), endPx: pt(d.flightEnd), tipBox: d.tip ? dsBox(w, h, [{ x: d.tip.x * k - Math.max(9, w * 0.012), y: d.tip.y * k - Math.max(9, h * 0.012) }, { x: d.tip.x * k + Math.max(9, w * 0.012), y: d.tip.y * k + Math.max(9, h * 0.012) }], 0, 0) : null, inImage: !!d.tip }));
         await Dataset.add(blob, meta); await updDs(); dsMsg(`✓ Frame gespeichert (${slot.name})`);
       } catch (e) { console.warn('Datensatz: Frame konnte nicht gespeichert werden', e); dsMsg('Frame konnte nicht gespeichert werden', true); }
     }
@@ -5206,7 +5217,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           inImage: tp.x >= 0 && tp.y >= 0 && tp.x <= w && tp.y <= h, usedInTriangulation: usedBy.includes(slot.name), detectedByThisCamera: !!o,
           cameraOwn: o ? { tip: pt(o.tip), end: pt(o.flightEnd), conf: +(o.conf || 0).toFixed(2), label: o.label } : null });
       });
-      return { schema: 'dartly-frame-v2', appVersion: APP_VERSION, groupId: gid, groupTime: stamp, groupCameras: activeSlots().map(s => s.name),
+      let calPts = null;
+      try { const Hi2 = Homography.invert(engine.H); if (Hi2 && engine.camSize) calPts = CALIB_TARGETS.map(t => { const q = Homography.apply(Hi2, t.x, t.y); return { x: +(q.x / engine.camSize.w).toFixed(6), y: +(q.y / engine.camSize.h).toFixed(6) }; }); } catch (_) {}
+      return { schema: 'dartly-frame-v3', appVersion: APP_VERSION, groupId: gid, groupTime: stamp, groupCameras: activeSlots().map(s => s.name), cal: calPts ? { pts: calPts, rms: engine.calibrationRms ?? null } : null,
         camera: slot.name, cameraId: slot.id, cameraSession: slot.id, cameraIndex: slots.indexOf(slot) + 1, cameraAzimuthDeg: az ? +az.deg.toFixed(1) : null,
         t: Date.now(), w, h, pxPerMmAtCenter: engine.H ? +(pxPerMmOf(engine.H) * k).toFixed(3) : null,
         calibration: engine.H ? { H: engine.H.map(r => r.slice()), k1: engine.k1 || 0, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null,
@@ -5218,23 +5231,39 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (dsDone.has(key)) return;
       const turn = tri.turnLog.slice(); if (!turn.length || turn.map(d => d.id).join('-') !== key) return;   // Board wurde inzwischen geleert
       dsDone.add(key);
-      const gid = ++dsGroupSeq, stamp = Date.now(), shots = [];
-      for (const slot of activeSlots()) {   // erst alle Frames im selben Moment einfrieren, dann kodieren
-        const engine = slot.engine, v = engine && engine.video;
-        if (!engine || engine.isScreenshotMode || !engine.H || !engine.camSize || !v || !v.videoWidth || v.readyState < 2) continue;
+      const gid = ++dsGroupSeq, stamp = Date.now();
+      // GENAU EIN Screenshot pro Aufnahme – Kamera wird ZUFÄLLIG gewählt (mal 1, mal 2, mal 3),
+      // damit alle Perspektiven gleichmäßig in den Datensatz kommen.
+      // Die Triangulation nutzt intern weiterhin alle Kameras – gespeichert wird nur dieser eine Screenshot,
+      // mit den bereits erkannten Annotationen (Spitzen-Marker) direkt im Bild.
+      const eligible = activeSlots().filter(s => s.engine && !s.engine.isScreenshotMode && s.engine.H && s.engine.camSize && s.engine.video && s.engine.video.videoWidth && s.engine.video.readyState >= 2);
+      const slot = eligible.length ? eligible[Math.floor(Math.random() * eligible.length)] : null;
+      if (!slot) { dsMsg('Kein Kamerabild für Screenshot', true); return; }
+      const engine = slot.engine, v = engine.video;
+      try {
         const sc = Math.min(1, 2560 / v.videoWidth), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc);
-        const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(v, 0, 0, w, h);
-        shots.push({ slot, engine, cv, w, h });
-      }
-      const saved = [];
-      for (const s of shots) {
-        try {
-          const blob = await new Promise(r => s.cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
-          await Dataset.add(blob, dsBuildMeta(s.slot, s.engine, turn, s.w, s.h, gid, stamp)); saved.push(s.slot.name.replace('Kamera ', 'K'));
-        } catch (e) { console.warn('Datensatz: Frame von ' + s.slot.name + ' konnte nicht gespeichert werden', e); }
-      }
-      await updDs();
-      if (saved.length) dsMsg(`✓ Aufnahme ${gid}: ${saved.length} Bilder gespeichert (${saved.join(' · ')})`); else dsMsg('Kein Frame gespeichert', true);
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        const cx2 = cv.getContext('2d'); cx2.drawImage(v, 0, 0, w, h);
+        const meta = dsBuildMeta(slot, engine, turn, w, h, gid, stamp);
+        meta.screenshot = true; meta.singlePerTurn = true; meta.camerasInTurn = activeSlots().map(s => s.name);
+        const ann = (meta.ann || []).filter(a => a.tipPx && a.inImage);
+        const rad = Math.max(10, Math.round(Math.min(w, h) * 0.012));
+        cx2.lineWidth = Math.max(2, rad * 0.22); cx2.strokeStyle = '#ff4757';
+        ann.forEach((a, i) => {
+          const x = a.tipPx.x, y = a.tipPx.y;
+          cx2.beginPath(); cx2.arc(x, y, rad, 0, Math.PI * 2); cx2.stroke();
+          cx2.beginPath();
+          cx2.moveTo(x - rad * 1.5, y); cx2.lineTo(x - rad * 0.5, y); cx2.moveTo(x + rad * 0.5, y); cx2.lineTo(x + rad * 1.5, y);
+          cx2.moveTo(x, y - rad * 1.5); cx2.lineTo(x, y - rad * 0.5); cx2.moveTo(x, y + rad * 0.5); cx2.lineTo(x, y + rad * 1.5); cx2.stroke();
+          cx2.font = `700 ${Math.max(14, rad)}px Inter, sans-serif`; cx2.textAlign = 'left'; cx2.textBaseline = 'bottom';
+          const txt = `${i + 1}. ${a.label || ''}${a.points != null ? ' · ' + a.points + ' Pkt' : ''}`;
+          cx2.strokeStyle = 'rgba(0,0,0,.85)'; cx2.lineWidth = Math.max(3, rad * 0.3); cx2.strokeText(txt, x + rad * 1.2, y - rad * 0.8);
+          cx2.fillStyle = '#fff'; cx2.fillText(txt, x + rad * 1.2, y - rad * 0.8); cx2.strokeStyle = '#ff4757';
+        });
+        const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
+        await Dataset.add(blob, meta); await updDs();
+        dsMsg(`✓ Aufnahme ${gid}: 1 Screenshot mit ${ann.length} Annotation(en) gespeichert (${slot.name})`);
+      } catch (e) { console.warn('Datensatz: Screenshot konnte nicht gespeichert werden', e); dsMsg('Screenshot konnte nicht gespeichert werden', true); }
     }
 
     // ── Kamerasystem: Triangulation über alle aktiven Kameras (gleicher Dart aus mehreren Kameras → ein Treffer) ──
@@ -5898,10 +5927,37 @@ document.addEventListener('DOMContentLoaded', async () => {
         lastActiveSlot = slot;
         slot.engine.loadRemoteStream(stream);
       } catch (e) {
+        slot._autoStarted = false;
         slot.camStatus.textContent = 'Fehler';
         const hint = e && (e.name === 'NotReadableError' || e.name === 'AbortError') ? ' Die Kamera ist belegt (anderes Programm, z. B. AutoDarts Desktop?) oder der USB-Hub hat nicht genug Bandbreite. Kameras nacheinander starten, anderen USB-Port bzw. einen Hub mit eigenem Netzteil verwenden.' : '';
         alert(`${slot.name}: Kamera konnte nicht gestartet werden (${(e && e.name) || ''} ${(e && e.message) || ''}).${hint}`);
       }
+    }
+
+    // Webcam SOFORT starten: beim Öffnen der Kamera-Seite direkt lokale Webcams öffnen –
+    // keine Web-Verbindung (Handy/WebRTC) abwarten. Nur wenn gar keine lokale Kamera da ist,
+    // bleibt der alte WebRTC-Empfänger als Fallback aktiv.
+    async function autoStartLocalWebcams() {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        let devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && d.deviceId);
+        const seen = new Set(); devs = devs.filter(d => seen.has(d.deviceId) ? false : (seen.add(d.deviceId), true));
+        if (!devs.length) { slots.forEach(s => { if (s.enabled && !s.localStream && s.sourceSelect.value === 'remote') startReceiver(s); }); return; }
+        const used = new Set(slots.filter(s => s.localStream).map(s => (s.sourceSelect.value || '').replace('device:', '')));
+        let di = 0;
+        for (const slot of slots) {
+          if (!slot.enabled || slot.localStream || slot._autoStarted) continue;
+          let val = slot.sourceSelect.value;
+          if (!val || val === 'remote') {
+            while (di < devs.length && used.has(devs[di].deviceId)) di++;
+            if (di >= devs.length) break;
+            val = 'device:' + devs[di++].deviceId;
+          }
+          slot._autoStarted = true;
+          if (slot.sourceSelect.value !== val) slot.sourceSelect.value = val;
+          selectCameraSource(slot, val);
+        }
+      } catch (e) { console.warn('[Kamera] Auto-Start:', e); }
     }
 
     let fbDeps = null;
@@ -5943,9 +5999,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       [slots[1], slots[2]].forEach(slot => {
         if (slot.enabled) {
-          if (slot.sourceSelect.value === 'remote') startReceiver(slot);
+          if (slot.sourceSelect.value === 'remote') autoStartLocalWebcams();
           else selectCameraSource(slot, slot.sourceSelect.value);
         } else {
+          slot._autoStarted = false;
           slot._cameraRequest = (slot._cameraRequest || 0) + 1;
           if (slot.receiver) { slot.receiver.stop(); slot.receiver = null; }
           if (slot.localStream) { slot.localStream.getTracks().forEach(t => t.stop()); slot.localStream = null; }
@@ -5972,10 +6029,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     });
 
-    await loadLocalCameras(false);
+    await loadLocalCameras(true);
     applyCameraMode();
+    autoStartLocalWebcams();
     // Webcam ein-/ausgesteckt → Auswahllisten automatisch aktualisieren
-    try { let dcT = null; navigator.mediaDevices.addEventListener('devicechange', () => { console.info('[Kamera] Geräteliste hat sich geändert (devicechange)'); clearTimeout(dcT); dcT = setTimeout(() => loadLocalCameras(false).catch(() => {}), 400); }); } catch (_) {}
+    try { let dcT = null; navigator.mediaDevices.addEventListener('devicechange', () => { console.info('[Kamera] Geräteliste hat sich geändert (devicechange)'); clearTimeout(dcT); dcT = setTimeout(() => loadLocalCameras(false).then(() => autoStartLocalWebcams()).catch(() => {}), 400); }); } catch (_) {}
 
     const vidControls = $('video-controls-bar'), playBtn = $('vid-play-btn'), seekBar = $('vid-seek'), timeLabel = $('vid-time');
     const vid = primary.video;
