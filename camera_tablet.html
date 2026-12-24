@@ -743,6 +743,8 @@
         .last-hit-panel small { display: block; color: var(--text-gray); font-size: .62rem; letter-spacing: .12em; font-weight: 700; margin-bottom: 2px; }
         .last-hit-panel strong { font: 700 1.1rem Rajdhani, sans-serif; }
         .last-hit-score { color: var(--accent) !important; font-size: 1.6rem !important; }
+        .score-dart-mark { display: inline-flex; vertical-align: -0.18em; margin-left: 3px; }
+        .score-dart-mark svg { display: block; width: 1.05em; height: 1.05em; }
         .throws-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
         .throws-header h3 { margin: 0; font: 700 1.3rem Rajdhani, sans-serif; }
         .throw-count { color: var(--text-gray); font-size: .74rem; }
@@ -1409,7 +1411,7 @@ const DEFAULTS = {
     multiIntervalMs: 50,
     multiSettleMs: 100,
   },
-  uncertainty: { anisotropic: true, wireHalfMm: 0.5 },
+  uncertainty: { anisotropic: true, wireHalfMm: 0.5, wireUncertainMm: 3.5 },
   marks: { tip: true, flight: false, label: true },
   feedbackMs: 7000,
   onHit: null,
@@ -3758,7 +3760,7 @@ const Dataset = {
     }
     const valGroups=new Set();
     groups.forEach((q,i)=>{ if(groups.length>1 && (i%5===4 || (i===groups.length-1 && valGroups.size===0))) valGroups.add(i); });
-    const annotations=[]; let seq=0;
+    const annotations=[], calibrations=[]; let seq=0;
     for (let gi=0;gi<groups.length;gi++) for (const x of groups[gi].items) {
       const row=x.r,m=row.meta||{},split=valGroups.has(gi)?'val':'train',nm=`frame_${String(++seq).padStart(5,'0')}_g${String(m.groupId??0).padStart(4,'0')}_${String(m.camera||'cam').replace(/[^A-Za-z0-9]+/g,'')}.jpg`,imgPath=`images/${split}/${nm}`;
       files.push({name:imgPath,data:new Uint8Array(await row.blob.arrayBuffer())});
@@ -3768,11 +3770,14 @@ const Dataset = {
       else for(const d of (m.darts||[])){ if(d.tip){ const hs=0.012; lines.push(fmtBox(0,{xc:Math.min(1,Math.max(0,d.tip.x/Math.max(1,m.w))),yc:Math.min(1,Math.max(0,d.tip.y/Math.max(1,m.h))),w:hs*2,h:hs*2})); } }
       files.push({name:`datasets/darts/labels/${split}/${nm.replace('.jpg','.txt')}`,data:enc.encode(lines.join('\n')+(lines.length?'\n':''))});
       files.push({name:`datasets/darts/meta/${nm.replace('.jpg','.json')}`,data:enc.encode(JSON.stringify(m,null,1))});
-      annotations.push({path:imgPath,name:nm,split,auto:true,rev:false,darts,captureGroup:m.groupId!=null?('g'+String(m.groupId).padStart(4,'0')):null,screenshot:!!m.screenshot,cal:m.cal||null,meta:{camera:m.camera||'unknown',confidence:m.darts?.map(d=>d.conf??null),unsure:m.darts?.some(d=>d.unsure)||false}});
+      const cal=m.cal||null;
+      annotations.push({path:imgPath,name:nm,split,auto:true,rev:false,darts,captureGroup:m.groupId!=null?('g'+String(m.groupId).padStart(4,'0')):null,screenshot:!!m.screenshot,cal,meta:{camera:m.camera||'unknown',confidence:m.darts?.map(d=>d.conf??null),unsure:m.darts?.some(d=>d.unsure)||false}});
+      if(cal?.pts?.length===19) calibrations.push({path:imgPath,camera:m.camera||'unknown',captureGroup:m.groupId??null,width:m.w||null,height:m.h||null,cal});
     }
     files.push({name:'annotations.json',data:enc.encode(JSON.stringify({format:'dart-ai-annotations',version:2,annotations},null,2))});
+    files.push({name:'calibration.json',data:enc.encode(JSON.stringify({format:'dart-ai-calibration',version:1,calibrations},null,2))});
     files.push({ name: 'datasets/darts/data.yaml', data: enc.encode('path: .\ntrain: images/train\nval: images/val\nnames:\n  0: dart_tip\n') });
-    files.push({name:'README-AI-TRAINER.txt',data:enc.encode('Dartly Kamera-Datensatz (ab 1.11: EIN Screenshot pro Aufnahme)\n\nEnthält Bilder, YOLO-Labels, Metadaten und annotations.json für den Dart-KI-Trainer.\nKlasse: 0 = dart_tip (nur die Spitze / Einschlagpunkt, festes Quadrat von ca. 16 mm). Kein Flight mehr.\nJe Aufnahme wird genau EIN Screenshot gespeichert (zufällig gewählte Kamera: mal Kamera 1, mal 2, mal 3), mit den bereits erkannten Spitzen-Markierungen direkt im Bild eingezeichnet. Die Annotationen stehen zusätzlich in meta/*.json (tipPx, tipBox) und in annotations.json (darts[].tip, normalisiert) sowie die 19 Kalibrierpunkte (cal.pts) für die Board-Spinne im Trainer.\nDie Labels stammen aus der Triangulation und werden in die zufällig gewählte Kamera zurückprojiziert; in meta/*.json stehen je Dart Score, Koordinate in mm, genutzte Kameras, Methode, Streuung, Steckwinkel sowie Kalibrierung und Kameraposition.\nDie Aufnahmegruppen bleiben gemeinsam in TRAIN oder VAL.\nAlle automatisch erfassten Dart-Markierungen sind zunächst ungeprüft (auto=true, rev=false). Im Trainer kontrollieren/korrigieren und mit \u201eGeprüft\u201c bestätigen, bevor sie trainiert werden.\nFür verschiedene Kameraperspektiven und Dartboards genügend unabhängige Sessions in TRAIN und VAL sammeln.\n')});
+    files.push({name:'README-AI-TRAINER.txt',data:enc.encode('Dartly Kamera-Datensatz (ab 1.11: EIN Screenshot pro Aufnahme)\n\nEnthält Bilder, YOLO-Labels, Metadaten, annotations.json und calibration.json für den Dart-KI-Trainer.\n19 normalisierte Kalibrierpunkte stehen in annotations[].cal und zusätzlich in calibration.json.\nKlasse: 0 = dart_tip (nur die Spitze / Einschlagpunkt, festes Quadrat von ca. 16 mm). Kein Flight mehr.\nJe Aufnahme wird genau EIN Screenshot gespeichert (zufällig gewählte Kamera: mal Kamera 1, mal 2, mal 3), mit den bereits erkannten Spitzen-Markierungen direkt im Bild eingezeichnet. Die Annotationen stehen zusätzlich in meta/*.json (tipPx, tipBox) und in annotations.json (darts[].tip, normalisiert) sowie die 19 Kalibrierpunkte (cal.pts) für die Board-Spinne im Trainer.\nDie Labels stammen aus der Triangulation und werden in die zufällig gewählte Kamera zurückprojiziert; in meta/*.json stehen je Dart Score, Koordinate in mm, genutzte Kameras, Methode, Streuung, Steckwinkel sowie Kalibrierung und Kameraposition.\nDie Aufnahmegruppen bleiben gemeinsam in TRAIN oder VAL.\nAlle automatisch erfassten Dart-Markierungen sind zunächst ungeprüft (auto=true, rev=false). Im Trainer kontrollieren/korrigieren und mit \u201eGeprüft\u201c bestätigen, bevor sie trainiert werden.\nFür verschiedene Kameraperspektiven und Dartboards genügend unabhängige Sessions in TRAIN und VAL sammeln.\n')});
     return this.zip(files);
   }
 };
@@ -4430,7 +4435,10 @@ class AutoDartsEngine {
         let tipP = r.tip, subpx = 0;
         const axLen = Math.hypot(r.flightEnd.x - r.tip.x, r.flightEnd.y - r.tip.y);
         if (R.subpixelTip !== false && !r.compact && axLen >= 20) {
-          try { const rr = DartLocator.refineTipProfile(ref, cur, cur.w, cur.h, r.tip, r.axis, { shift, useRgb, maxShift: R.subpixelMaxPx ?? 1.5 }); if (rr) { tipP = rr.tip; subpx = rr.shift; } } catch (_) {}
+          // In Drahtnähe ist die Silhouette oft teilweise vom Draht überdeckt.
+          let nearWire = false;
+          try { const q=this.undist({x:r.tip.x/sc,y:r.tip.y/sc}), bp=Homography.apply(this.H,q.x,q.y); nearWire=Scoring.wireDistance(bp.x,bp.y,this.cfg.radii)*MM_PER_UNIT<5; } catch (_) {}
+          try { const rr = DartLocator.refineTipProfile(ref, cur, cur.w, cur.h, r.tip, r.axis, { shift, useRgb, maxShift: nearWire ? Math.max(2.5,R.subpixelMaxPx??1.5) : (R.subpixelMaxPx??1.5) }); if (rr) { tipP = rr.tip; subpx = rr.shift; } } catch (_) {}
         }
         const frontal = !!nd && nd.ang < 20;
         return { tip: { x: tipP.x / sc, y: tipP.y / sc }, flight: { x: r.flight.x / sc, y: r.flight.y / sc }, flightEnd: { x: r.flightEnd.x / sc, y: r.flightEnd.y / sc },
@@ -4609,7 +4617,9 @@ class AutoDartsEngine {
     res.scoreProbability = scoreProbability;
     res.scoreAlternatives = [...votes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([label, wt]) => ({ label, probability: wt / voteTotal }));
     res.wireMm = Scoring.wireDistance(b.x, b.y, this.cfg.radii) * MM_PER_UNIT;
+    res.wireNear = res.wireMm < (U.wireUncertainMm ?? 3.5);
     if (res.wireMm < (U.wireHalfMm ?? 0.5)) { res.onWire = true; loc.unsure = true; }
+    else if (res.wireNear) { loc.unsure = true; loc.conf *= Math.max(0.72, res.wireMm / (U.wireUncertainMm ?? 3.5)); }
     if (scoreProbability < 0.68) { loc.unsure = true; loc.conf *= scoreProbability; }
 
     this.reference = g.slice(); this.refFull = cur; this.state = 'armed';
@@ -4958,7 +4968,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const rectDots = { fused: [], cam: {} };   // für die entzerrte Ansicht
     const tiles = { hits: [] };                  // feste 3-Dart-Anzeige (aktuelle Aufnahme)
     let triResetHook = null, turnPaintHook = null;   // werden weiter unten gesetzt
-    const DART_ICON = '<svg viewBox="0 0 48 24" width="46" height="23" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12l9-2.5v5z"/><rect x="11" y="9.5" width="14" height="5" rx="2"/><path d="M25 11h6M31 12L44 5v14z"/></svg>';
+    // icon-dart aus icons.svg eingebettet, damit die lokale HTML-Datei unabhängig bleibt.
+    const DART_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g transform="translate(-6, 0) rotate(-45 16 12)"><path fill="#00ff88" d="M 0.5 12 L 6.0 11.6 L 6.5 11.2 L 7.0 11.5 L 15.0 11.5 L 15.5 11.8 L 18.0 11.8 L 18.5 11.3 L 19.8 9.25 L 27.75 8.75 L 25.1 12 L 27.75 15.25 L 19.8 14.75 L 18.5 12.7 L 18.0 12.2 L 15.5 12.2 L 15.0 12.5 L 7.0 12.5 L 6.5 12.8 L 6.0 12.4 Z"/></g></svg>';
     function paintTiles() {
       document.querySelectorAll('#dart-tiles .dart-tile[data-i]').forEach((el, i) => {
         const h = tiles.hits[i];
@@ -5000,7 +5011,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const subInfo = res && res.subZone ? ` · ${res.subZone}` : '';
       $('board-last-hit').textContent = res ? `${res.label}${subInfo}${res.corrected ? ' (korrigiert)' : ''}` : 'Noch kein Treffer';
-      $('board-last-score').textContent = res ? `${res.points} Pkt` : '—';
+      $('board-last-score').innerHTML = res ? `${res.points} Pkt <span class="score-dart-mark" aria-hidden="true">${DART_ICON}</span>` : '—';
       if (res && res.board && isFinite(res.board.x)) {
         const mx = (res.board.x - BOARD.cx) * MM_PER_UNIT, my = (BOARD.cy - res.board.y) * MM_PER_UNIT, sg = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
         $('board-last-coord').textContent = `Einschlag: x ${sg(mx)} mm · y ${sg(my)} mm · ${Math.hypot(mx, my).toFixed(1)} mm von der Mitte (Mitte = 0 / 0, x nach rechts, y nach oben)`;
@@ -5159,6 +5170,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const sc = Math.min(1, 2560 / v.videoWidth), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc);
         const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx2 = cv.getContext('2d'); cx2.drawImage(v, 0, 0, w, h);
         const k = w / engine.camSize.w, pt = p => (p ? { x: +(p.x * k).toFixed(1), y: +(p.y * k).toFixed(1) } : null);
+        let calPts = null;
+        try { const Hi = engine.Hinv || Homography.invert(engine.H); if (Hi && engine.camSize) calPts = CALIB_TARGETS.map(t => { const q = Homography.apply(Hi, t.x, t.y); return { x: +(q.x / engine.camSize.w).toFixed(6), y: +(q.y / engine.camSize.h).toFixed(6) }; }); } catch (_) {}
         const rad = Math.max(10, Math.round(Math.min(w, h) * 0.012));
         cx2.lineWidth = Math.max(2, rad * 0.22); cx2.strokeStyle = '#ff4757';
         (engine.turnDarts || []).forEach((d, i) => { if (!d.tip) return; const x = d.tip.x * k, y = d.tip.y * k;
@@ -5168,7 +5181,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           const txt = `${i + 1}. ${d.label || ''}${d.points != null ? ' · ' + d.points + ' Pkt' : ''}`;
           cx2.strokeStyle = 'rgba(0,0,0,.85)'; cx2.lineWidth = Math.max(3, rad * 0.3); cx2.strokeText(txt, x + rad * 1.2, y - rad * 0.8); cx2.fillStyle = '#fff'; cx2.fillText(txt, x + rad * 1.2, y - rad * 0.8); cx2.strokeStyle = '#ff4757'; });
         const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
-        const meta = { screenshot: true, singlePerTurn: true, camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
+        const meta = { screenshot: true, singlePerTurn: true, camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, cal: calPts ? { pts: calPts, rms: engine.calibrationRms ?? null } : null, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
           darts: engine.turnDarts.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd),
             board: d.board ? { x: +d.board.x.toFixed(2), y: +d.board.y.toFixed(2) } : null, tiltDeg: d.tiltDeg != null ? +d.tiltDeg.toFixed(1) : null })) };
         meta.ann = engine.turnDarts.map((d, i) => ({ dart: i + 1, label: d.label, points: d.points ?? null, tipPx: pt(d.tip), endPx: pt(d.flightEnd), tipBox: d.tip ? dsBox(w, h, [{ x: d.tip.x * k - Math.max(9, w * 0.012), y: d.tip.y * k - Math.max(9, h * 0.012) }, { x: d.tip.x * k + Math.max(9, w * 0.012), y: d.tip.y * k + Math.max(9, h * 0.012) }], 0, 0) : null, inImage: !!d.tip }));

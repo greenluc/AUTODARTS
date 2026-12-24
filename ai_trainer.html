@@ -73,12 +73,13 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <div style="max-width:1250px;margin:0 auto 10px;background:linear-gradient(100deg,rgba(0,255,136,.13),rgba(77,171,247,.08));border:1px solid rgba(0,255,136,.35);border-radius:14px;padding:12px 14px">
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
     <div><b style="font-size:1.05rem">🎯 Unified Dart AI Trainer 1.4 · TIP-ONLY</b>
-    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Gemeinsames Datenformat mit Dartly Arena 1.11 (1 Screenshot/Aufnahme, Tip-only) · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt (1 Heatmap) · kein Flight mehr · Ziel: <b style="color:#fff">1.000 geprüfte Bilder</b></div></div>
+    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Gemeinsames Datenformat mit Dartly Arena 1.11 (1 Screenshot/Aufnahme, Tip-only) · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt (1 Heatmap) · kein Flight mehr · Ziel: variabel einstellbare Zahl geprüfter Bilder</div></div>
     <span style="background:#00ff88;color:#04120a;font-weight:800;font-size:.7rem;letter-spacing:.08em;padding:4px 10px;border-radius:99px">v1.4 TIP-ONLY</span>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
     <button class="btn ac" id="v13-yolo" type="button">🔎 YOLO / data.yaml / ZIP gründlich prüfen</button>
-    <button class="btn" id="v13-1000" type="button">📸 1.000-Bilder-Fortschritt anzeigen</button>
+    <label for="target-count">Trainingsziel: <input type="number" id="target-count" min="1" max="1000000" step="1" value="1000" style="width:110px" aria-label="Zielzahl geprüfter Trainingsbilder"></label>
+    <button class="btn" id="v13-1000" type="button">📸 Fortschritt anzeigen</button>
     <span id="v13-status" class="sm" role="status">Bereit. ZIPs aus 1.10 (Bilder + annotations.json + data.yaml + YOLO-Labels) werden jetzt vollständig erkannt.</span>
   </div>
   <div id="v13-report" class="sm" style="margin-top:8px;line-height:1.55"></div>
@@ -156,8 +157,9 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <p class="sm" id="eval-note">Noch keine Testauswertung ausgeführt.</p>
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-eval">📊 Test-Set bewerten</button></div>
 <h2>⬇️ Speichern &amp; einsetzen</h2>
-<div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-exp">⬇️ Modell herunterladen</button><button class="btn" id="b-lm">📂 Modell laden</button><button class="btn" id="b-snip">📋 Einbau-Code</button></div>
-<input type="file" id="i-mod" accept=".json,.bin" multiple hidden><textarea id="snip" hidden readonly></textarea>
+<p class="sm">TensorFlow.js-Layers-Modelle können direkt geladen werden. Für andere Laufzeiten ein eigenes, selbstenthaltenes .js/.mjs-Modul importieren: <code>export async function detect(image, context)</code> liefert bis zu drei <code>{tip:{x,y}}</code>-Punkte (normalisiert 0–1). context enthält Bildgröße, Kamera und optionale 19-Punkt-Kalibrierung. So bleibt die eigene KI vom TF.js-Trainingsmodell entkoppelt.</p>
+<div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-exp">⬇️ Modell herunterladen</button><button class="btn" id="b-lm">📂 Modell laden</button><button class="btn" id="b-snip">📋 Einbau-Code</button><button class="btn" id="b-plugin">🧩 Eigenes KI-Modul laden</button></div>
+<input type="file" id="i-mod" accept=".json,.bin" multiple hidden><input type="file" id="i-plugin" accept=".js,.mjs" hidden><textarea id="snip" hidden readonly></textarea>
 <h2>Protokoll</h2><div id="log"></div>
 </div></section>
 
@@ -1066,13 +1068,25 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&hm.classList.contains('open'
 /* ---------- Inferenz ---------- */
 async function runNet(m,it,T){const{net,size,stride}=nets[m],c=render(it,T,size),ex=net.inputs[0].shape[3]==6?tf.tensor4d(exCh(it.cal,size,(u,v)=>inv(T,[u,v])),[1,size,size,3]):null;
  const h=tf.tidy(()=>{let x=tf.browser.fromPixels(c).toFloat().div(255).expandDims(0);if(ex)x=tf.concat([x,ex],3);return net.predict(x)}),d=await h.data();h.dispose();if(ex)ex.dispose();return{d,hs:size/stride}}
-async function pipeline(it){if(!nets[1])return done(it).map(tipOnlyDart);
+let customDetector=null,customDetectorUrl=null;
+$('b-plugin').onclick=()=>$('i-plugin').click();
+$('i-plugin').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{const url=URL.createObjectURL(file),mod=await import(url),fn=mod.detect||mod.default?.detect||mod.default;
+  if(typeof fn!=='function')throw new Error('Modul braucht export async function detect(image, context).');
+  if(customDetectorUrl)URL.revokeObjectURL(customDetectorUrl);customDetectorUrl=url;customDetector={detect:fn};log(`Eigenes KI-Modul geladen: ${file.name}.`);updateUI()
+ }catch(err){log('KI-Modul konnte nicht geladen werden: '+err.message)}};
+async function pipeline(it){if(customDetector){
+ const raw=await customDetector.detect(it.img,{width:it.img.naturalWidth,height:it.img.naturalHeight,calibration:it.cal||null,camera:camOf(it),imageName:it.name});
+ const a=Array.isArray(raw)?raw:(Array.isArray(raw?.tips)?raw.tips:[]);
+ return a.slice(0,MAXD).map(q=>{const p=q?.tip||q;if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1||p.y<0||p.y>1)return null;return{tip:{x:p.x,y:p.y},confidence:Number.isFinite(q?.confidence)?q.confidence:null}}).filter(Boolean)
+ }
+ if(!nets[1])return done(it).map(tipOnlyDart);
  const o=await runNet(1,it,I),th=+$('thr').value;
  return tipsFromPeaks(peaks(o.d,o.hs,th,MAXD))}
-$('b-pred').onclick=async()=>{const it=ds[cur];if(!it||!nets[1])return;
- it.preds=await pipeline(it);log(`${it.preds.length} Dart(s) mit Unified Dart AI erkannt.`);draw()};
+$('b-pred').onclick=async()=>{const it=ds[cur];if(!it||(!nets[1]&&!customDetector))return;
+ it.preds=await pipeline(it);log(`${it.preds.length} Dart(s) mit dem aktiven KI-Modell erkannt.`);draw()};
 $('b-take').onclick=()=>{const it=ds[cur];if(it&&it.preds&&it.preds.length){it.darts=it.preds.slice(0,MAXD).map(tipOnlyDart);it.preds=[];it.auto=true;updateUI();log('Vorschlag übernommen – prüfen/korrigieren, dann ✔ Geprüft.')}};
-$('b-eval').onclick=async()=>{if(!nets[1])return;let items=ds.filter(i=>i.split==='val'&&!i.auto&&i.rev);
+$('b-eval').onclick=async()=>{if(!nets[1]&&!customDetector)return;let items=ds.filter(i=>i.split==='val'&&!i.auto&&i.rev);
  if(!items.length)return log('Keine bestätigten TEST-Bilder. Bilder als TEST markieren, annotieren und mit „Geprüft“ bestätigen.');
  let gt=0,hit=0,fp=0;const tipErr=[],boardErr=[],by=[0,1,2].map(()=>({g:0,h:0})),byCam=[0,1,2,3].map(()=>({g:0,h:0}));
  for(const it of items){const W=it.img.naturalWidth,H=it.img.naturalHeight,P=await pipeline(it),used=new Set,bc=by[it.lc],camBc=byCam[camOf(it)||0],tol=.02*Math.max(W,H);it.lastEval={miss:0,tipError:0};
@@ -1355,10 +1369,13 @@ function drawSpider(it,W,H,s){
  const c0=P(0,0);
  for(let k=0;k<20;k++){const t=(18*k-90)*Math.PI/180,p=P(1.24*Math.cos(t),1.24*Math.sin(t));
   if(!p||!c0)continue;
-  const px=p.x*W,py=p.y*H;
-  cx.save(); cx.translate(px,py); cx.rotate(Math.atan2(py-c0.y*H,px-c0.x*W)+Math.PI/2);
-  cx.lineWidth=3*s; cx.strokeStyle='rgba(0,0,0,.9)'; cx.strokeText(SECT[k],0,0);
-  cx.fillStyle='#19e3ff'; cx.fillText(SECT[k],0,0); cx.restore();}
+  const px=p.x*W,py=p.y*H,num=SECT[k],is20=num===20;
+  // Zahlen bleiben zur Kamera ausgerichtet statt perspektivisch mit der Spinne mitzurotieren.
+  cx.save(); cx.translate(px,py);
+  if(is20){cx.beginPath();cx.arc(0,0,Math.max(12,17*s),0,Math.PI*2);cx.fillStyle='rgba(255,190,35,.82)';cx.fill();cx.strokeStyle='#fff2b0';cx.lineWidth=2*s;cx.stroke();}
+  cx.font=`${is20?'900':'700'} ${Math.max(12,is20?17:15)*s}px sans-serif`;
+  cx.lineWidth=(is20?4:3)*s; cx.strokeStyle='rgba(0,0,0,.95)'; cx.strokeText(String(num),0,0);
+  cx.fillStyle=is20?'#fff4c2':'#19e3ff'; cx.fillText(String(num),0,0); cx.restore();}
  cx.restore();
 }
 function draw(){const it=ds[cur];if(!it){cnv.width=640;cnv.height=480;cx.fillStyle='#8a8d9b';cx.font='15px sans-serif';cx.textAlign='center';cx.fillText('Bilder oder ZIP laden, um zu starten',320,240);return}
@@ -1386,7 +1403,7 @@ function updateUI(){
  $('cal').textContent=calMode?`Kalibrierung: Punkt ${calPts.length+1}/19 – ${ANC[calPts.length][2]} (Entf = zurück)`:it&&it.cal?(calEdit?'Punkte ziehen zum Korrigieren · ':'')+(it.cal.conf!=null?`Auto-Kalibrierung (Konfidenz ${Math.round(it.cal.conf*100)} %)`:'Manuell kalibriert')+` · RMS ${(it.cal.rms*170/91).toFixed(2)} mm · Ausreißer ${(it.cal.dropped||[]).length}`:'Nicht kalibriert – „Auto“ klicken oder 19 Punkte setzen.';
  if(it&&it.calWarning)$('cal').textContent+=' ⚠️ '+it.calWarning;
  $('b-cal').classList.toggle('on',calMode);$('b-cedit').classList.toggle('on',calEdit);
- $('prog').textContent=`Geprüft ${ds.filter(d=>d.rev).length}/${ds.length}`;const N=!!nets[1],any=!!nets[1];
+ $('prog').textContent=`Geprüft ${ds.filter(d=>d.rev).length}/${ds.length}`;const N=!!nets[1],any=!!nets[1]||!!customDetector;
  $('b-prev').disabled=cur<=0;$('b-next').disabled=cur<0||cur>=ds.length-1;$('b-del').disabled=cur<0;$('b-ezip').disabled=$('b-ejson').disabled=!ds.length;
  $('b-train').disabled=training||!nd;$('b-stop').disabled=!training;$('b-pred').disabled=!any||cur<0||training;$('b-take').disabled=!any||cur<0;$('b-eval').disabled=!any||training||!va;$('b-exp').disabled=!N||training;$('b-snip').disabled=!N;
  const f=$('flt').value,gal=$('gal');gal.innerHTML='';
@@ -1404,10 +1421,10 @@ document.querySelectorAll('#nav [data-s]').forEach(b=>b.onclick=()=>go(b.dataset
 function nextRev(){let i=ds.findIndex((d,k)=>k>cur&&!d.rev);if(i<0)i=ds.findIndex(d=>!d.rev);if(i<0){log('Alle Bilder geprüft ✔');updateUI();return}cur=i;calMode=false;calEdit=false;calPts=[];updateUI()}
 $('b-nextrev').onclick=nextRev;
 $('b-active').onclick=async()=>{
- if(!nets[1])return log('Erst Modell trainieren oder laden, dann kann die KI unsichere Bilder priorisieren.');
+ if(!nets[1]&&!customDetector)return log('Erst Modell trainieren, laden oder als Modul importieren, dann kann die KI unsichere Bilder priorisieren.');
  const todo=ds.map((it,i)=>({it,i})).filter(x=>!x.it.rev&&!x.it.auto);if(!todo.length)return log('Keine ungeprüften Bilder mehr.');
  let best=null,bestScore=-1;
- for(const x of todo){try{const o=await runNet(1,x.it,I),t=peaks(o.d,o.hs,.05,MAXD),conf=t[0]?.v||0;
+ for(const x of todo){try{const t=await pipeline(x.it),conf=t[0]?.confidence??(t.length?0.5:0);
   const score=(1-conf)+(t.length===0?.35:0)+(x.it.calWarning?.2:0)+(x.it.hardScore||0)*.05;
   if(score>bestScore){bestScore=score;best=x}
  }catch(_){}}
@@ -1443,7 +1460,7 @@ async function autoPipe(){
  catch(e){log('Automatik-Fehler: '+e.message)}
  busy=false;$('b-auto').disabled=false;nextRev();go('edit')}
 $('b-auto').onclick=autoPipe;
-$('b-nnall').onclick=async()=>{if(!nets[1]||busy||training)return log('Erst Unified Dart AI trainieren oder laden.');busy=true;let n=0;
+$('b-nnall').onclick=async()=>{if((!nets[1]&&!customDetector)||busy||training)return log('Erst Modell trainieren, laden oder als Modul importieren.');busy=true;let n=0;
  for(const it of ds){if(it.rev)continue;const p=await pipeline(it);if(p.length){it.darts=p.slice(0,MAXD).map(tipOnlyDart);it.auto=true;n++}await tf.nextFrame()}
  busy=false;log(`KI-Vorschläge für ${n} ungeprüfte Bilder übernommen (⚙).`);updateUI()};
 
@@ -1467,8 +1484,9 @@ function normPath(p){return String(p||"").replace(/\\/g,"/").replace(/^\.\//,"")
 function baseName(p){var a=String(p||"").replace(/\\/g,"/").split("/"); return (a[a.length-1]||"").toLowerCase()}
 
 /* --- 1.000-Bilder-Fortschritt (nur bestätigte, brauchbare Bilder zählen voll) --- */
+function getTrainingGoal(){var el=$('target-count'),n=el?Math.floor(+el.value):1000;return Number.isFinite(n)?Math.max(1,Math.min(1000000,n)):1000}
 function thousandReport(){
-  var list=getDS();
+  var goal=getTrainingGoal(),list=getDS();
   var total=list.length;
   var rev=list.filter(function(d){return d.rev&&!d.auto}).length;
   var train=list.filter(function(d){return d.rev&&!d.auto&&d.split!=="val"}).length;
@@ -1478,15 +1496,16 @@ function thousandReport(){
   var byKey={}; list.forEach(function(d){byKey[d.key||"?"]=(byKey[d.key||"?"]||0)+1});
   function camOfLocal(d){try{if(typeof camOf==="function")return camOf(d)||0}catch(e){} var p=String((d&&(d.archivePath||d.name))||""); var m=p.match(/Kamera\s*([123])\b/i); return m?+m[1]:0}
   var camTxt=[1,2,3,0].map(function(c){var sub=list.filter(function(d){return camOfLocal(d)===c}); if(!sub.length)return null; var r=sub.filter(function(d){return d.rev&&!d.auto}).length; var tr=sub.filter(function(d){return d.rev&&!d.auto&&d.split!=="val"}).length; var te=sub.filter(function(d){return d.rev&&!d.auto&&d.split==="val"}).length; var tips=0; sub.forEach(function(d){tips+=getDone(d).length}); return "Kamera "+(c||"?")+ ": "+sub.length+" Bilder, "+r+" geprüft (TRAIN "+tr+", TEST "+te+", "+tips+" Spitzen)"}).filter(Boolean).join("<br>");
-  var pct=Math.min(100,Math.round(100*rev/1000));
-  var h="<b style='color:#fff'>1.000-Bilder-Ziel:</b> "+rev+" geprüfte Bilder ("+pct+" %) · TRAIN "+train+" · TEST "+test+" · gesamt geladen "+total+"<br>"
+  var pct=Math.min(100,Math.round(100*rev/goal));
+  var h="<b style='color:#fff'>"+goal+"-Bilder-Ziel:</b> "+rev+" geprüfte Bilder ("+pct+" %) · TRAIN "+train+" · TEST "+test+" · gesamt geladen "+total+"<br>"
     +"Verteilung: leer "+empty+" · 1 Dart "+singles+" · 2–3 Darts "+multi+"<br>"
     +"Bildgrößen: "+Object.keys(byKey).map(function(k){return esc(k)+" ×"+byKey[k]}).join(" · ")+"<br>"
     +(camTxt?("<b style='color:#fff'>3 Kameras getrennt:</b><br>"+camTxt+"<br>"):'')
-    +(rev<1000?"<span style='color:#ffd43b'>Noch fehlen "+(1000-rev)+" geprüfte Bilder. Wichtig ist Abdeckung (Licht, Winkel, leer/einzeln/2–3 Darts, alle 3 Kameras) – nicht nur Menge.</span>":"<span style='color:#00ff88'>Ziel erreicht – jetzt leakage-sicher splitten und nur Geprüftes trainieren.</span>");
+    +(rev<goal?"<span style='color:#ffd43b'>Noch fehlen "+(goal-rev)+" geprüfte Bilder. Wichtig ist Abdeckung (Licht, Winkel, leer/einzeln/2–3 Darts, alle 3 Kameras) – nicht nur Menge.</span>":"<span style='color:#00ff88'>Ziel erreicht – jetzt leakage-sicher splitten und nur Geprüftes trainieren.</span>");
   report(h); setStatus("1.000-Bilder-Fortschritt aktualisiert.");
-  logSafe("1.3: 1000er-Fortschritt – "+rev+"/1000 geprüft (TRAIN "+train+", TEST "+test+").");
+  logSafe("Fortschritt – "+rev+"/"+goal+" geprüft (TRAIN "+train+", TEST "+test+").");
 }
+var targetInput=$('target-count');if(targetInput){try{targetInput.value=String(Math.max(1,Math.min(1000000,parseInt(localStorage.getItem('dartly_training_goal')||'1000',10)||1000)))}catch(e){};targetInput.addEventListener('input',function(){try{localStorage.setItem('dartly_training_goal',String(getTrainingGoal()))}catch(e){};if(getDS().length)thousandReport()});}
 
 /* --- ZIP/YOLO/data.yaml gründliche Prüfung (liest die aktuell gewählte ZIP-Datei erneut, ohne Training zu starten) --- */
 async function yoloCheck(file){
