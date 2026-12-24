@@ -1208,7 +1208,17 @@ function applyAnn(list){
   it.split=a.split==='val'?'val':a.split==='train'?'train':it.split;
   it.auto=!!a.auto;it.rev=!!a.rev||(!it.auto&&valid.length>0);
   if(a.cal&&Array.isArray(a.cal.pts)&&a.cal.pts.length===19){
-   try{it.cal=fitCal(a.cal.pts,it.img.naturalWidth,it.img.naturalHeight);if(!Number.isFinite(it.cal.rms)||it.cal.rms>.03){it.calWarning=`Hoher Kalibrierfehler (${it.cal.rms.toFixed(3)})`;it.cal=null;log(`⚠️ ${it.name}: ${it.calWarning} – Board-Kanäle deaktiviert, bitte neu kalibrieren.`)}else it.calWarning=''}catch(err){it.cal=null;it.calWarning='Kalibrierung ungültig';log(`Kalibrierung für ${it.name} übersprungen: ${err.message}`)}
+   try{
+    let pts=a.cal.pts.map(p=>({x:p.x,y:p.y}));
+    // Ältere Kamera-ZIPs enthielten undistortierte H^-1-Punkte, obwohl das gespeicherte Bild
+    // roh/verzerrt ist. Aus dem mitgelieferten k1 werden diese für denselben Bildraum korrigiert.
+    const k1=+(a.calibration?.k1??a.cal.k1??0),W=it.img.naturalWidth,Hh=it.img.naturalHeight;
+    if(a.cal.coordinateSpace!=='distorted-image'&&Math.abs(k1)>.0001){
+     pts=pts.map(p=>{const q=Homography.distort({x:p.x*W,y:p.y*Hh},k1,W/2,Hh/2,W);return{x:q.x/W,y:q.y/Hh}});
+    }
+    it.cal=fitCal(pts,W,Hh);
+    if(!Number.isFinite(it.cal.rms)||it.cal.rms>.03){it.calWarning=`Hoher Kalibrierfehler (${it.cal.rms.toFixed(3)})`;it.cal=null;log(`⚠️ ${it.name}: ${it.calWarning} – Board-Kanäle deaktiviert, bitte neu kalibrieren.`)}else it.calWarning=''
+   }catch(err){it.cal=null;it.calWarning='Kalibrierung ungültig';log(`Kalibrierung für ${it.name} übersprungen: ${err.message}`)}
   }
   it._annApplied=true;n++;
  }
@@ -1236,11 +1246,12 @@ $('b-zip').onclick=()=>$('i-zip').click();$('b-imgs').onclick=()=>$('i-imgs').cl
 $('i-zip').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;e.target.value='';
  try{
-  const z=await JSZip.loadAsync(f);let n=0,ann=null;
+  const z=await JSZip.loadAsync(f);let n=0,ann=null;const metaByBase={};
   const entries=Object.keys(z.files).filter(p=>!z.files[p].dir).sort();
   for(const p of entries){
    const E=z.files[p];
    if(/(^|\/)annotations\.json$/i.test(p)){ann=JSON.parse(await E.async('string'));continue}
+   if(/(^|\/)datasets\/darts\/meta\/[^/]+\.json$/i.test(p)){try{const m=JSON.parse(await E.async('string'));metaByBase[p.split('/').pop().replace(/\.json$/i,'')]=m}catch(_){ }continue}
    if(!/\.(jpe?g|png|webp|bmp)$/i.test(p))continue;
    const blob=await E.async('blob'),added=await addImg(URL.createObjectURL(blob),p.split('/').pop(),/(^|\/)(val|test)(\/|$)/i.test(p)?'val':'train');
    if(added){
@@ -1250,10 +1261,10 @@ $('i-zip').onchange=async e=>{
   let a={count:0,missing:0};
   if(ann){
    // Older exports only stored basename; new exports use exact archive paths.
-   if(Array.isArray(ann))a=applyAnn(ann);
-   else if(Array.isArray(ann.annotations))a=applyAnn(ann.annotations);
-   else if(Array.isArray(ann.images))a=applyAnn(ann.images);
-   else throw new Error('Unbekanntes annotations.json-Format.');
+   const list=Array.isArray(ann)?ann:(Array.isArray(ann.annotations)?ann.annotations:(Array.isArray(ann.images)?ann.images:null));
+   if(!list)throw new Error('Unbekanntes annotations.json-Format.');
+   list.forEach(q=>{if(q&&!q.calibration){const base=String(q.name||(q.path||'').split('/').pop()||'').replace(/\.[^.]+$/,'');const m=metaByBase[base];if(m&&m.calibration)q.calibration=m.calibration}});
+   a=applyAnn(list);
   }
   if(cur<0&&ds.length)cur=0;
   log(`${n} neue Bilder geladen · ${a.count} Annotationseinträge übernommen${a.missing?` · ${a.missing} ohne passendes Bild`:''}.`);
@@ -1283,7 +1294,7 @@ const path=`images/${it.split==='val'?'val':'train'}/${camDir}${String(manifest.
    manifest.push({path,name:it.name,split:it.split,auto:!!it.auto,rev:!!it.rev,
     camera:camOf(it)?('Kamera '+camOf(it)):null,captureGroup:captureGroupOf(it)||null,
     darts:(it.darts||[]).filter(q=>q&&q.tip).map(q=>({tip:{x:q.tip.x,y:q.tip.y}})),
-    cal:it.cal&&{pts:it.cal.pts,H:it.cal.H,rms:it.cal.rms}});
+    cal:it.cal&&{pts:it.cal.pts,H:it.cal.H,rms:it.cal.rms,coordinateSpace:'distorted-image'}});
   }
   z.file('annotations.json',JSON.stringify({format:'dart-ai-annotations',version:2,annotations:manifest},null,2));
    z.file('README.txt','Dart AI Trainer Dataset (TIP-ONLY, 3 Kameras getrennt)\nBilder liegen unter images/train bzw. images/val, getrennt nach Kamera: Kamera1/ Kamera2/ Kamera3/ (ohneKamera/ falls nicht erkannt).\nannotations.json enthält Pfad, Split, camera, captureGroup, nur Spitzen (tip) und Kalibrierung. Flights werden nicht mehr gespeichert.\nKoordinaten x/y sind normalisiert (0 bis 1), Ursprung links oben.\n');

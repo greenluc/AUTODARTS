@@ -742,6 +742,7 @@
         .last-hit-panel { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: rgba(255, 255, 255, .04); border: 1px solid var(--glass-border); }
         .last-hit-panel small { display: block; color: var(--text-gray); font-size: .62rem; letter-spacing: .12em; font-weight: 700; margin-bottom: 2px; }
         .last-hit-panel strong { font: 700 1.1rem Rajdhani, sans-serif; }
+        #board-last-hit { display:block; color:#fff; font-size:clamp(2rem, 5vw, 3.1rem); line-height:1; letter-spacing:.02em; }
         .last-hit-score { color: var(--accent) !important; font-size: 1.6rem !important; }
         .score-dart-mark { display: inline-flex; vertical-align: -0.18em; margin-left: 3px; }
         .score-dart-mark svg { display: block; width: 1.05em; height: 1.05em; }
@@ -763,7 +764,8 @@
         }
         @keyframes hitTone { 0%, 100% { fill: #f2c01a; } 50% { fill: #ffe780; } }
 
-        .dart-pos { pointer-events: none; }
+        .dart-pos { pointer-events: auto; cursor:pointer; }
+        .impact-dot { fill:#ff1f37 !important; stroke:none !important; filter:none !important; }
         .dart-fly { transform-box: view-box; transform-origin: 0 0; animation: dartFly .62s cubic-bezier(.3, .6, .4, 1) both; }
         .dart-shadow { animation: fadeIn .3s .45s both; }
         @keyframes dartFly {
@@ -2742,14 +2744,18 @@ function drawBoardOverlay(ctx, Hinv, radii, color = 'rgba(25,227,255,.98)', dist
   ctx.lineWidth = Math.max(3, ctx.canvas.width * 0.005);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  
   for (let k = 0; k < 20; k++) {
-    const sectorNum = SECTOR_ORDER[k];
-    const angleDeg = 18 * k;
-    const t = (angleDeg - 90) * Math.PI / 180;
-    const labelRadius = 214 * (BOARD.rOuter / BOARD_MM.doubleOuter);   // klar außerhalb des Doppelrings, nicht mehr auf der Spinne
-    const p = P(BOARD.cx + labelRadius * Math.cos(t), BOARD.cy + labelRadius * Math.sin(t)), bull = P(BOARD.cx, BOARD.cy);
-    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.y - bull.y, p.x - bull.x) + Math.PI / 2);   // Ziffer steht radial: Fuß zum Bullseye, Kopf nach außen
+    const sectorNum = SECTOR_ORDER[k], t = (18 * k - 90) * Math.PI / 180;
+    const labelRadius = 214 * (BOARD.rOuter / BOARD_MM.doubleOuter);
+    const p = P(BOARD.cx + labelRadius * Math.cos(t), BOARD.cy + labelRadius * Math.sin(t));
+    ctx.save(); ctx.translate(p.x, p.y); // Glyphs wie im Trainer aufrecht/kamerafrontal, nicht radial verdreht.
+    if (sectorNum === 20) {
+      const rr = Math.max(11, Math.round(ctx.canvas.width * 0.018));
+      ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,190,35,.9)'; ctx.fill();
+      ctx.strokeStyle = '#fff2b0'; ctx.lineWidth = Math.max(1.5, ctx.canvas.width / 700); ctx.stroke();
+      ctx.fillStyle = '#fff4c2'; ctx.font = `900 ${Math.max(15, Math.round(ctx.canvas.width * 0.024))}px Inter, sans-serif`;
+    } else { ctx.fillStyle = color; ctx.font = `700 ${Math.max(14, Math.round(ctx.canvas.width * 0.022))}px Inter, sans-serif`; }
+    ctx.lineWidth = Math.max(3, ctx.canvas.width * 0.005); ctx.strokeStyle = 'rgba(0,0,0,.92)';
     ctx.strokeText(sectorNum, 0, 0); ctx.fillText(sectorNum, 0, 0); ctx.restore();
   }
 
@@ -3771,8 +3777,8 @@ const Dataset = {
       files.push({name:`datasets/darts/labels/${split}/${nm.replace('.jpg','.txt')}`,data:enc.encode(lines.join('\n')+(lines.length?'\n':''))});
       files.push({name:`datasets/darts/meta/${nm.replace('.jpg','.json')}`,data:enc.encode(JSON.stringify(m,null,1))});
       const cal=m.cal||null;
-      annotations.push({path:imgPath,name:nm,split,auto:true,rev:false,darts,captureGroup:m.groupId!=null?('g'+String(m.groupId).padStart(4,'0')):null,screenshot:!!m.screenshot,cal,meta:{camera:m.camera||'unknown',confidence:m.darts?.map(d=>d.conf??null),unsure:m.darts?.some(d=>d.unsure)||false}});
-      if(cal?.pts?.length===19) calibrations.push({path:imgPath,camera:m.camera||'unknown',captureGroup:m.groupId??null,width:m.w||null,height:m.h||null,cal});
+      annotations.push({path:imgPath,name:nm,split,auto:true,rev:false,darts,captureGroup:m.groupId!=null?('g'+String(m.groupId).padStart(4,'0')):null,screenshot:!!m.screenshot,cal,calibration:m.calibration||null,meta:{camera:m.camera||'unknown',confidence:m.darts?.map(d=>d.conf??null),unsure:m.darts?.some(d=>d.unsure)||false}});
+      if(cal?.pts?.length===19) calibrations.push({path:imgPath,camera:m.camera||'unknown',captureGroup:m.groupId??null,width:m.w||null,height:m.h||null,cal,calibration:m.calibration||null});
     }
     files.push({name:'annotations.json',data:enc.encode(JSON.stringify({format:'dart-ai-annotations',version:2,annotations},null,2))});
     files.push({name:'calibration.json',data:enc.encode(JSON.stringify({format:'dart-ai-calibration',version:1,calibrations},null,2))});
@@ -4922,33 +4928,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     boardSvgs.forEach(drawDartboard);
 
     function createDartArrowSvg(NS, x, y, index = 0, measuredDeg = null, info = null) {
-      // Gemessene Neigung aus dem Kamerabild; ohne Messwert Ersatzwinkel je Dart
-      const angleDeg = measuredDeg != null ? measuredDeg : -38 + (index * 11);
-      const mk = (tag, attrs, parent) => {
-        const n = document.createElementNS(NS, tag);
-        for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-        if (parent) parent.appendChild(n);
-        return n;
-      };
-      const pos = mk('g', { class: 'dart-pos latest', transform: `translate(${x.toFixed(2)} ${y.toFixed(2)})` });
-      const rot = mk('g', { transform: `rotate(${angleDeg}) scale(.82)` }, pos);
-      mk('line', { class: 'dart-shadow', x1: 1, y1: 1, x2: 17, y2: 9, stroke: 'rgba(0,0,0,0.2)', 'stroke-width': 1.6, 'stroke-linecap': 'round' }, rot);
-      const fly = mk('g', { class: 'dart-fly' }, rot);
-      mk('polygon', { points: '0,0 7,-0.9 7,0.9', fill: '#e2e8f0', stroke: '#334155', 'stroke-width': 0.3 }, fly);
-      mk('rect', { x: 7, y: -1.7, width: 13, height: 3.4, rx: 1.2, fill: 'url(#dart-barrel-grad)', stroke: '#1e293b', 'stroke-width': 0.45 }, fly);
-      [9.5, 11.5, 13.5, 15.5, 17.5].forEach(gx => mk('line', { x1: gx, y1: -1.6, x2: gx, y2: 1.6, stroke: '#334155', 'stroke-width': 0.55 }, fly));
-      mk('rect', { x: 20, y: -1.0, width: 9, height: 2.0, rx: 0.6, fill: '#1e293b', stroke: '#94a3b8', 'stroke-width': 0.35 }, fly);
-      // Roter Einschlagpunkt (exakte Trefferposition), erscheint im Moment des Einschlags
-      mk('circle', { class: 'impact-ring', cx: 0, cy: 0, r: 2 }, pos);
-      const hp = mk('g', { class: 'hit-point' }, pos);
-      mk('circle', { class: 'hit-dot', cx: 0, cy: 0, r: 1.6 }, hp);
-      {   // Score und Koordinate (mm ab Boardmitte, x nach rechts, y nach oben)
-        const mmx = (x - 110) * MM_PER_UNIT, mmy = (110 - y) * MM_PER_UNIT, sg = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
-        const right = x < 150, up = y > 60, ax = right ? 3.5 : -3.5, anc = right ? 'start' : 'end';
-        if (info) { const s1 = mk('text', { class: 'hit-coord hit-score', x: ax, y: up ? -8 : 8.2, 'text-anchor': anc }, hp); s1.textContent = `${info.label} · ${info.points} Pkt`; }
-        const lab = mk('text', { class: 'hit-coord', x: ax, y: info ? (up ? -3.6 : 12.4) : (up ? -3.6 : 8), 'text-anchor': anc }, hp);
-        lab.textContent = `x ${sg(mmx)} · y ${sg(mmy)} mm`;
-      }
+      const pos = document.createElementNS(NS, 'g');
+      pos.setAttribute('class', 'dart-pos latest');
+      pos.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('class', 'impact-dot'); dot.setAttribute('cx', '0'); dot.setAttribute('cy', '0'); dot.setAttribute('r', '2.2');
+      dot.setAttribute('style', 'fill:#ff1f37;stroke:none;filter:none');
+      pos.appendChild(dot);
       return pos;
     }
 
@@ -5140,20 +5126,60 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function recordHit(res, camLabel) {
-      const row = document.createElement('div'); row.className = 'throw-row';
+      const row = document.createElement('div'); row.className = 'throw-row'; row.tabIndex = 0; row.setAttribute('role', 'button');
+      row.title = 'Klicken, um den Score nachträglich zu korrigieren'; row._scoreResult = res; row._scoreCamera = camLabel || '';
       const subText = res.subZone ? ` · ${res.subZone}` : '';
       const camTag = camLabel ? ` · ${camLabel}` : '';
       const note = (res.corrected ? ` (korrigiert, war ${res.original})` : '') + subText + camTag;
-      row.innerHTML = `<span>${res.label}<small>${note}</small></span><span>+${res.points}</span>`;
+      row.innerHTML = `<span>${res.label}<small>${note} · Score ändern</small></span><span>+${res.points}</span>`;
+      row._statId = res.clusterId != null ? `cluster:${res.clusterId}` : `hit:${Date.now()}:${Math.random().toString(36).slice(2,7)}`;
       list.prepend(row); total += res.points; turnSum += res.points; totalEl.textContent = total;
+      const scoreStat = stats.scoreHistory.find(x => x.id === row._statId);
+      if (scoreStat) { scoreStat.points = res.points; scoreStat.label = res.label; } else stats.scoreHistory.push({ id: row._statId, points: res.points, label: res.label, corrected: !!res.corrected });
+      saveStats(); paintStats();
       {
-        const entry = { id: res.clusterId, points: res.points, label: res.label, unsure: !!res.unsure };
+        const entry = { id: res.clusterId, points: res.points, label: res.label, unsure: !!res.unsure, corrected: !!res.corrected };
         const k = res.clusterId != null ? tiles.hits.findIndex(h => h.id === res.clusterId) : -1;
         if (k >= 0) tiles.hits[k] = entry; else if (tiles.hits.length >= 3) tiles.hits = [entry]; else tiles.hits.push(entry);   // 4. Dart ohne Reset = neue Aufnahme
         paintTiles();
       }
       $('board-throw-count').textContent = `${list.querySelectorAll('.throw-row').length} Würfe`;
     }
+    function parseScoreCorrection(text) {
+      const t = String(text || '').trim().toUpperCase().replace(/\s+/g, '');
+      if (/^(OUT|MISS|0)$/.test(t)) return { s: 0, m: 1 };
+      if (/^(DBULL|BULLSEYE|BULL|50)$/.test(t)) return { s: 25, m: 2 };
+      if (/^(SBULL|25)$/.test(t)) return { s: 25, m: 1 };
+      const m = t.match(/^([SDT]?)(20|1[0-9]|[1-9])$/); if (!m) return null;
+      return { s: +m[2], m: ({'':1,S:1,D:2,T:3})[m[1]] };
+    }
+    function correctThrow(row) {
+      const old = row && row._scoreResult; if (!old) return;
+      const entry = stats.darts.find(x => x.clusterId != null && x.clusterId === old.clusterId);
+      const answer = prompt(`Score korrigieren (z. B. S20, D20, T20, 25, 50 oder Out). Bisher: ${old.label} (${old.points} Punkte)`, old.label);
+      if (answer == null) return;
+      const v = parseScoreCorrection(answer); if (!v) { alert('Ungültige Eingabe. Beispiele: S20, D20, T20, 25, 50, Out.'); return; }
+      const { ring, segment, base, multiplier, points, label, subZone, ...scoreMeta } = old;
+      const next = Scoring.make(v.s, v.m, { ...scoreMeta, corrected: true, original: old.corrected ? old.original : old.label });
+      const delta = next.points - old.points;
+      row._scoreResult = next; row.innerHTML = `<span>${next.label}<small> (korrigiert, war ${next.original})${next.subZone ? ` · ${next.subZone}` : ''}${row._scoreCamera ? ` · ${row._scoreCamera}` : ''} · Score ändern</small></span><span>+${next.points}</span>`;
+      total += delta; turnSum += delta; totalEl.textContent = total;
+      const tile = next.clusterId != null ? tiles.hits.find(h => h.id === next.clusterId) : null; if (tile) { tile.points = next.points; tile.label = next.label; tile.corrected = true; paintTiles(); }
+      const logged = tri.turnLog.find(x => x.id != null && x.id === next.clusterId); if (logged) { logged.points = next.points; logged.label = next.label; logged.corrected = true; }
+      if (entry) { entry.points = next.points; entry.label = next.label; entry.corrected = true; }
+      const scoreStat = stats.scoreHistory.find(x => x.id === row._statId); if (scoreStat) { scoreStat.points = next.points; scoreStat.label = next.label; scoreStat.corrected = true; }
+      saveStats(); paintStats();
+      document.querySelectorAll('.dart-pos').forEach(el => { if (String(el.dataset.cluster) === String(next.clusterId)) { el.dataset.label = next.label; el.dataset.points = String(next.points); } });
+      if (list.firstElementChild === row) { $('board-last-hit').textContent = `${next.label} (korrigiert)`; $('board-last-score').innerHTML = `${next.points} Pkt <span class="score-dart-mark" aria-hidden="true">${DART_ICON}</span>`; }
+    }
+    list.addEventListener('click', e => { const row = e.target.closest('.throw-row'); if (row && !row.classList.contains('throw-total-row')) correctThrow(row); });
+    list.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('throw-row')) { e.preventDefault(); correctThrow(e.target); } });
+    boardSvgs.forEach(svg => svg && svg.addEventListener('click', e => {
+      const marker=e.target.closest('.dart-pos'); if(!marker)return;
+      const cid=marker.dataset.cluster, did=marker.dataset.dartId;
+      const row=[...list.querySelectorAll('.throw-row')].find(r=>r._scoreResult&&(cid!=null?String(r._scoreResult.clusterId)===String(cid):String(r._scoreResult.dartId)===String(did)));
+      if(row)correctThrow(row);
+    }));
 
     // ── Datensatz: Nach 3 erkannten Darts wird der Kamerabild-Frame samt Labels automatisch gespeichert ──
     const dsAuto = $('ds-auto'), dsFlash = $('ds-flash'); let dsFlashTimer = null;
@@ -5171,7 +5197,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx2 = cv.getContext('2d'); cx2.drawImage(v, 0, 0, w, h);
         const k = w / engine.camSize.w, pt = p => (p ? { x: +(p.x * k).toFixed(1), y: +(p.y * k).toFixed(1) } : null);
         let calPts = null;
-        try { const Hi = engine.Hinv || Homography.invert(engine.H); if (Hi && engine.camSize) calPts = CALIB_TARGETS.map(t => { const q = Homography.apply(Hi, t.x, t.y); return { x: +(q.x / engine.camSize.w).toFixed(6), y: +(q.y / engine.camSize.h).toFixed(6) }; }); } catch (_) {}
+        try { const Hi = engine.Hinv || Homography.invert(engine.H); if (Hi && engine.camSize) calPts = CALIB_TARGETS.map(t => { const q = engine.dist(Homography.apply(Hi, t.x, t.y)); return { x: +(q.x / engine.camSize.w).toFixed(6), y: +(q.y / engine.camSize.h).toFixed(6) }; }); } catch (_) {}
         const rad = Math.max(10, Math.round(Math.min(w, h) * 0.012));
         cx2.lineWidth = Math.max(2, rad * 0.22); cx2.strokeStyle = '#ff4757';
         (engine.turnDarts || []).forEach((d, i) => { if (!d.tip) return; const x = d.tip.x * k, y = d.tip.y * k;
@@ -5181,7 +5207,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           const txt = `${i + 1}. ${d.label || ''}${d.points != null ? ' · ' + d.points + ' Pkt' : ''}`;
           cx2.strokeStyle = 'rgba(0,0,0,.85)'; cx2.lineWidth = Math.max(3, rad * 0.3); cx2.strokeText(txt, x + rad * 1.2, y - rad * 0.8); cx2.fillStyle = '#fff'; cx2.fillText(txt, x + rad * 1.2, y - rad * 0.8); cx2.strokeStyle = '#ff4757'; });
         const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
-        const meta = { screenshot: true, singlePerTurn: true, camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, cal: calPts ? { pts: calPts, rms: engine.calibrationRms ?? null } : null, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
+        const meta = { screenshot: true, singlePerTurn: true, camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, cal: calPts ? { pts: calPts, coordinateSpace: 'distorted-image', rms: engine.calibrationRms ?? null } : null, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, width: engine.camSize?.w || null, height: engine.camSize?.h || null, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
           darts: engine.turnDarts.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd),
             board: d.board ? { x: +d.board.x.toFixed(2), y: +d.board.y.toFixed(2) } : null, tiltDeg: d.tiltDeg != null ? +d.tiltDeg.toFixed(1) : null })) };
         meta.ann = engine.turnDarts.map((d, i) => ({ dart: i + 1, label: d.label, points: d.points ?? null, tipPx: pt(d.tip), endPx: pt(d.flightEnd), tipBox: d.tip ? dsBox(w, h, [{ x: d.tip.x * k - Math.max(9, w * 0.012), y: d.tip.y * k - Math.max(9, h * 0.012) }, { x: d.tip.x * k + Math.max(9, w * 0.012), y: d.tip.y * k + Math.max(9, h * 0.012) }], 0, 0) : null, inImage: !!d.tip }));
@@ -5231,11 +5257,11 @@ document.addEventListener('DOMContentLoaded', async () => {
           cameraOwn: o ? { tip: pt(o.tip), end: pt(o.flightEnd), conf: +(o.conf || 0).toFixed(2), label: o.label } : null });
       });
       let calPts = null;
-      try { const Hi2 = Homography.invert(engine.H); if (Hi2 && engine.camSize) calPts = CALIB_TARGETS.map(t => { const q = Homography.apply(Hi2, t.x, t.y); return { x: +(q.x / engine.camSize.w).toFixed(6), y: +(q.y / engine.camSize.h).toFixed(6) }; }); } catch (_) {}
-      return { schema: 'dartly-frame-v3', appVersion: APP_VERSION, groupId: gid, groupTime: stamp, groupCameras: activeSlots().map(s => s.name), cal: calPts ? { pts: calPts, rms: engine.calibrationRms ?? null } : null,
+      try { const Hi2 = Homography.invert(engine.H); if (Hi2 && engine.camSize) calPts = CALIB_TARGETS.map(t => { const q = engine.dist(Homography.apply(Hi2, t.x, t.y)); return { x: +(q.x / engine.camSize.w).toFixed(6), y: +(q.y / engine.camSize.h).toFixed(6) }; }); } catch (_) {}
+      return { schema: 'dartly-frame-v3', appVersion: APP_VERSION, groupId: gid, groupTime: stamp, groupCameras: activeSlots().map(s => s.name), cal: calPts ? { pts: calPts, coordinateSpace: 'distorted-image', rms: engine.calibrationRms ?? null } : null,
         camera: slot.name, cameraId: slot.id, cameraSession: slot.id, cameraIndex: slots.indexOf(slot) + 1, cameraAzimuthDeg: az ? +az.deg.toFixed(1) : null,
         t: Date.now(), w, h, pxPerMmAtCenter: engine.H ? +(pxPerMmOf(engine.H) * k).toFixed(3) : null,
-        calibration: engine.H ? { H: engine.H.map(r => r.slice()), k1: engine.k1 || 0, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null,
+        calibration: engine.H ? { H: engine.H.map(r => r.slice()), k1: engine.k1 || 0, width: engine.camSize?.w || null, height: engine.camSize?.h || null, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null,
         board: { mmPerUnit: +MM_PER_UNIT.toFixed(5), centerUnits: { x: BOARD.cx, y: BOARD.cy }, note: 'mm: Boardmitte = 0/0, x nach rechts, y nach oben' },
         triangulation: true, dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null, turn: turnInfo, ann,
         darts: own.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd), board: d.board ? { x: +d.board.x.toFixed(2), y: +d.board.y.toFixed(2) } : null, tiltDeg: d.tiltDeg != null ? +d.tiltDeg.toFixed(1) : null })) };
@@ -5289,11 +5315,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const calSlots = () => activeSlots().filter(s => s.engine && s.engine.H);
 
     // ── Erkennungsstatistik (aus der Triangulation): Aufnahmen mit 3 Darts, Bestätigung, Zeit bis Zählung, Sichtquote und Geister je Kamera ──
-    const stats = (() => { const s = { darts: [], turns: [], ghosts: {}, dups: 0, rescued: 0 }; try { const v = JSON.parse(localStorage.getItem('dartly_stats_v1') || 'null'); if (v && Array.isArray(v.darts) && Array.isArray(v.turns)) Object.assign(s, v); } catch (_) {} return s; })();
-    function saveStats() { try { localStorage.setItem('dartly_stats_v1', JSON.stringify({ ...stats, darts: stats.darts.slice(-300), turns: stats.turns.slice(-100) })); } catch (_) {} }
-    function statsReset() { stats.darts = []; stats.turns = []; stats.ghosts = {}; stats.dups = 0; stats.rescued = 0; saveStats(); paintStats(); }
+    const stats = (() => { const s = { darts: [], turns: [], ghosts: {}, dups: 0, rescued: 0, scoreHistory: [] }; try { const v = JSON.parse(localStorage.getItem('dartly_stats_v1') || 'null'); if (v && Array.isArray(v.darts) && Array.isArray(v.turns)) Object.assign(s, v); if (!Array.isArray(s.scoreHistory)) s.scoreHistory = []; } catch (_) {} return s; })();
+    function saveStats() { try { localStorage.setItem('dartly_stats_v1', JSON.stringify({ ...stats, darts: stats.darts.slice(-300), turns: stats.turns.slice(-100), scoreHistory: stats.scoreHistory.slice(-500) })); } catch (_) {} }
+    function statsReset() { stats.darts = []; stats.turns = []; stats.ghosts = {}; stats.dups = 0; stats.rescued = 0; stats.scoreHistory = []; saveStats(); paintStats(); }
     function statsRecordDart(cl, out) {
-      const e = { k: cl.t0, n: cl.members.length, ms: Date.now() - cl.t0, unsure: !!out.unsure, cams: cl.members.map(m => m.slot.id) };
+      const e = { k: cl.t0, clusterId: out.clusterId, n: cl.members.length, ms: Date.now() - cl.t0, unsure: !!out.unsure, cams: cl.members.map(m => m.slot.id), points: out.points, label: out.label };
       const i = stats.darts.findIndex(x => x.k === cl.t0);
       if (i >= 0) { e.ms = stats.darts[i].ms; stats.darts[i] = e; } else stats.darts.push(e);
       saveStats(); paintStats();
@@ -5301,13 +5327,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     function paintStats() {
       const grid = $('stat-grid'), hintEl = $('stat-hints'); if (!grid) return;
       const d = stats.darts, T = stats.turns, nd = d.length, pct = (a, b) => (b ? Math.round(100 * a / b) : null), pt = v => (v == null ? '–' : v + ' %');
-      const full = T.filter(n => n >= 3).length, ok = d.filter(x => x.n >= 2).length, all3 = d.filter(x => x.n >= 3).length;
+      const full = T.filter(n => n >= 3).length, ok = d.filter(x => x.n >= 2).length, all3 = d.filter(x => x.n >= 3).length, scoreSum = stats.scoreHistory.reduce((a,x)=>a+(Number(x.points)||0),0), correctedScores = stats.scoreHistory.filter(x=>x.corrected).length;
       const lat = d.map(x => x.ms).filter(Number.isFinite).sort((a, b) => a - b), med = lat.length ? lat[lat.length >> 1] : null, p90 = lat.length ? lat[Math.min(lat.length - 1, Math.floor(lat.length * 0.9))] : null;
       const cls = (v, good, warn) => (v == null ? '' : v >= good ? 'good' : v < warn ? 'warn' : '');
       const card = (label, val, sub, c = '') => `<div class="stat ${c}"><small>${label}</small><strong>${val}</strong><span>${sub}</span></div>`;
       const pFull = pct(full, T.length), pOk = pct(ok, nd);
       let h = card('Aufnahmen mit 3 Darts', pt(pFull), `${full} von ${T.length}`, cls(pFull, 99, 90))
         + card('Darts bestätigt (≥ 2 Kameras)', pt(pOk), `${ok} von ${nd}` + (stats.rescued ? ` · ${stats.rescued} gerettet` : ''), cls(pOk, 99, 90))
+        + card('Trefferpunkte gesamt', String(scoreSum), `${stats.scoreHistory.length} Treffer · ${correctedScores} korrigiert`)
         + card('von allen Kameras gesehen', pt(pct(all3, nd)), `${all3} von ${nd}`)
         + card('Zeit bis Zählung (ab 1. Kamera)', med == null ? '–' : (med / 1000).toFixed(1) + ' s', p90 == null ? 'noch keine Daten' : `90 % unter ${(p90 / 1000).toFixed(1)} s`, med != null && med > 2500 ? 'warn' : '');
       const hints = [];
@@ -5385,7 +5412,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         rectDots.fused = [...rectDots.fused, { id: out.clusterId, x: out.board.x, y: out.board.y, label: out.label, points: out.points }].slice(-3);
         tri.placed = [...tri.placed, { id: out.clusterId, x: out.board.x, y: out.board.y, dir: null }].slice(-3);
         tri.turnLog = [...tri.turnLog, { id: out.clusterId, x: out.board.x, y: out.board.y, label: out.label, points: out.points, unsure: true, method: out.triMethod, spreadMm: null, cams: [rec.slot.name], rejected: [], tiltDeg: res.tiltDeg ?? null, axisDir: null, lengthMm: null, t: Date.now() }].slice(-3);
-        stats.darts.push({ k: rec.t, n: 1, ms: Date.now() - rec.t, unsure: true, cams: [rec.slot.id], rescued: true }); stats.rescued++; saveStats(); paintStats();
+        stats.darts.push({ k: rec.t, clusterId: out.clusterId, n: 1, ms: Date.now() - rec.t, unsure: true, cams: [rec.slot.id], rescued: true, points: out.points, label: out.label }); stats.rescued++; saveStats(); paintStats();
         tri.last = `${rec.slot.name.replace('Kamera ', 'K')}: ${rec.label} nur von einer Kamera gesehen, aber sicher → als unsicher gezählt`; paintTri();
         if (tri.turnLog.length >= lim) dsScheduleGroup();
         return;
