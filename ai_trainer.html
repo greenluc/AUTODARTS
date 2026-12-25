@@ -73,14 +73,14 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <div style="max-width:1250px;margin:0 auto 10px;background:linear-gradient(100deg,rgba(0,255,136,.13),rgba(77,171,247,.08));border:1px solid rgba(0,255,136,.35);border-radius:14px;padding:12px 14px">
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
     <div><b style="font-size:1.05rem">🎯 Unified Dart AI Trainer 1.4 · TIP-ONLY</b>
-    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Gemeinsames Datenformat mit Dartly Arena 1.11 (1 Screenshot/Aufnahme, Tip-only) · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt (1 Heatmap) · kein Flight mehr · Ziel: variabel einstellbare Zahl geprüfter Bilder</div></div>
+    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Gemeinsames Datenformat mit Dartly Arena 1.12 (1 Screenshot/Aufnahme, Tip-only) · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt (1 Heatmap) · kein Flight mehr · Ziel: variabel einstellbare Zahl geprüfter Bilder</div></div>
     <span style="background:#00ff88;color:#04120a;font-weight:800;font-size:.7rem;letter-spacing:.08em;padding:4px 10px;border-radius:99px">v1.4 TIP-ONLY</span>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
     <button class="btn ac" id="v13-yolo" type="button">🔎 YOLO / data.yaml / ZIP gründlich prüfen</button>
     <label for="target-count">Trainingsziel: <input type="number" id="target-count" min="1" max="1000000" step="1" value="1000" style="width:110px" aria-label="Zielzahl geprüfter Trainingsbilder"></label>
     <button class="btn" id="v13-1000" type="button">📸 Fortschritt anzeigen</button>
-    <span id="v13-status" class="sm" role="status">Bereit. ZIPs aus 1.10 (Bilder + annotations.json + data.yaml + YOLO-Labels) werden jetzt vollständig erkannt.</span>
+    <span id="v13-status" class="sm" role="status">Bereit. ZIPs aus Dartly Arena 1.12 und ältere Kamera-ZIPs (Bilder + annotations.json + Kalibrierung + data.yaml + YOLO-Labels) werden erkannt.</span>
   </div>
   <div id="v13-report" class="sm" style="margin-top:8px;line-height:1.55"></div>
 </div>
@@ -880,10 +880,12 @@ function camOf(it){
 }
 function camLabel(it){const c=camOf(it);return c?('Kamera '+c):'Kamera ?'}
 function captureGroupOf(it){
- const p=String((it&&it.archivePath)||(it&&it.name)||'');
- const m=p.match(/g0*(\d{1,4})/i);
- return m?('g'+String(+m[1]).padStart(4,'0')):'';
+ const direct=String(it&&it.captureGroup||'').trim(); if(direct)return direct;
+ const p=String((it&&it.archivePath)||(it&&it.name)||''),m=p.match(/g0*(\d{1,4})/i);
+ // g0000 is the filename fallback for an absent group id, not a real shared capture.
+ return m&&+m[1]>0?('g'+String(+m[1]).padStart(4,'0')):'';
 }
+const calibrationGroupKey=it=>`${camOf(it)||0}:${it.key}`;
 
 
 /* ---------- 19 Kalibrierpunkte (wie camera_tablet.html), Board-Einheiten: Doppel-Außenrand = 1 ---------- */
@@ -1093,13 +1095,13 @@ $('b-eval').onclick=async()=>{if(!nets[1]&&!customDetector)return;let items=ds.f
   for(const g of done(it)){gt++;bc.g++;camBc.g++;let b=-1,bd=1e9;P.forEach((p,i)=>{const e=Math.hypot((p.tip.x-g.tip.x)*W,(p.tip.y-g.tip.y)*H);if(!used.has(i)&&e<bd){bd=e;b=i}});
    if(b>=0&&bd<tol){used.add(b);hit++;bc.h++;camBc.h++;tipErr.push(bd);
     if(it.cal){const a=calMap(it.cal,P[b].tip),z=calMap(it.cal,g.tip);boardErr.push(Math.hypot(a[0]-z[0],a[1]-z[1])*170)}
-   }else{it.lastEval.miss++;it.hardScore=Math.min(8,(it.hardScore||0)+2)}
+   }else{it.lastEval.miss++}
   }
   fp+=P.length-used.size;const avg=tipErr.slice(-Math.max(1,hit)).reduce((a,b)=>a+b,0)/Math.max(1,Math.min(hit,done(it).length));if(Number.isFinite(avg))it.lastEval.tipError=avg;
  }
  const fn=gt-hit,prec=hit/Math.max(1,hit+fp),rec=hit/Math.max(1,hit+fn),f1=2*prec*rec/Math.max(1e-9,prec+rec),mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0,median=a=>{if(!a.length)return 0;const b=a.slice().sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
  $('ev-prec').textContent=(100*prec).toFixed(1)+'%';$('ev-rec').textContent=(100*rec).toFixed(1)+'%';$('ev-f1').textContent=(100*f1).toFixed(1)+'%';$('ev-fp').textContent=String(fp);$('ev-flight').textContent=hit+'/'+gt;
- $('eval-note').textContent=`${items.length} bestätigte TEST-Bilder · ${gt} echte Darts · ${hit} Spitzen-Treffer · ${fn} übersehen · Spitzenfehler Ø ${mean(tipErr).toFixed(1)} px / Median ${median(tipErr).toFixed(1)} px${boardErr.length?` · kalibrierter Spitzenfehler Ø ${mean(boardErr).toFixed(1)} mm`:''}. Treffergrenze: 2 % der längeren Bildseite. Fehlende Darts werden als schwierige Trainingsbeispiele höher gewichtet.`;
+ $('eval-note').textContent=`${items.length} bestätigte TEST-Bilder · ${gt} echte Darts · ${hit} Spitzen-Treffer · ${fn} übersehen · Spitzenfehler Ø ${mean(tipErr).toFixed(1)} px / Median ${median(tipErr).toFixed(1)} px${boardErr.length?` · kalibrierter Spitzenfehler Ø ${mean(boardErr).toFixed(1)} mm`:''}. Treffergrenze: 2 % der längeren Bildseite. TEST-Auswertung verändert keine Trainingsgewichte.`;
  log(`TEST: Precision ${(100*prec).toFixed(1)} %, Recall ${(100*rec).toFixed(1)} %, F1 ${(100*f1).toFixed(1)} %, ${fp} Fehlalarme, ${fn} übersehene Darts. Ø Spitzenfehler ${mean(tipErr).toFixed(1)} px.`);
  by.forEach((v,i)=>v.g&&log(`   ${LICO[i]} ${LNAME[i]}: ${v.h}/${v.g} Treffer`));
  byCam.forEach((v,i)=>{if(v.g)log(`   Kamera ${i||'?'}: ${v.h}/${v.g} Spitzen-Treffer`)});
@@ -1205,6 +1207,7 @@ function applyAnn(list){
    [q.tip.x,q.tip.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1));
   it.darts=valid.map(q=>({tip:{x:q.tip.x,y:q.tip.y}}));
   if(a.camera)it.camera=a.camera;else{const c=camOf({archivePath:ap,name:a.name});if(c)it.camera='Kamera '+c}
+  it.captureGroup=a.captureGroup||null;
   it.split=a.split==='val'?'val':a.split==='train'?'train':it.split;
   it.auto=!!a.auto;it.rev=!!a.rev||(!it.auto&&valid.length>0);
   if(a.cal&&Array.isArray(a.cal.pts)&&a.cal.pts.length===19){
@@ -1312,9 +1315,10 @@ function captureGroups(items, threshold=4.0){
   while(stack.length){
    const k=stack.pop(),it=items[k];g.push(it);
    for(let j=0;j<items.length;j++){
-    if(seen.has(j)||items[j].key!==it.key)continue;
+    if(seen.has(j))continue;
     const sameFileGroup=captureGroupOf(it)&&captureGroupOf(it)===captureGroupOf(items[j]);
-    if(sameFileGroup||signatureDistance(it.sig,items[j].sig)<=threshold){seen.add(j);stack.push(j)}
+    const sameSizedNearDuplicate=items[j].key===it.key&&signatureDistance(it.sig,items[j].sig)<=threshold;
+    if(sameFileGroup||sameSizedNearDuplicate){seen.add(j);stack.push(j)}
    }
   }
   groups.push(g);
@@ -1323,7 +1327,7 @@ function captureGroups(items, threshold=4.0){
 }
 function splitByCaptureGroups(){
  cleanDataset();lightClasses();
- const eligible=ds.filter(d=>d.rev&&!d.auto),groups=captureGroups(eligible,3.2),by=[0,1,2].map(()=>[]);
+ const groups=captureGroups(ds,3.2),by=[0,1,2].map(()=>[]);
  groups.forEach(g=>by[Math.round(g.reduce((s,d)=>s+d.lc,0)/g.length)].push(g));
  let testGroups=0;
  by.forEach(arr=>{
@@ -1332,7 +1336,7 @@ function splitByCaptureGroups(){
   const chosen=new Set();for(let j=0;j<nTest;j++)chosen.add(Math.min(arr.length-1,Math.floor((j+.5)*arr.length/nTest)));
   arr.forEach((g,i)=>{const isTest=chosen.has(i);g.forEach(d=>d.split=isTest?'val':'train');if(isTest)testGroups++});
  });
- log(`Leakage-sicherer Split: ${eligible.length} bestätigte Bilder in ${groups.length} Aufnahmegruppen; ${testGroups} Gruppen im TEST. Ähnliche Frames bleiben zusammen.`);
+ log(`Leakage-sicherer Split: ${ds.length} Bilder in ${groups.length} Aufnahmegruppen; ${testGroups} Gruppen im TEST. Ungeprüfte/Auto-Bilder bleiben mit ihrer Gruppe zusammen.`);
  updateUI();
 }
 $('b-split').onclick=splitByCaptureGroups;
@@ -1347,7 +1351,7 @@ $('b-prev').onclick=()=>{if(cur>0){cur--;updateUI()}};$('b-next').onclick=()=>{i
 $('b-del').onclick=()=>{if(cur<0)return;ds.splice(cur,1);cur=ds.length?Math.min(cur,ds.length-1):-1;updateUI()};
 $('b-cal').onclick=()=>{if(cur<0)return;calMode=!calMode;calEdit=false;calPts=[];updateUI()};
 $('b-calx').onclick=()=>{if(ds[cur]){ds[cur].cal=null;updateUI()}};
-$('b-calall').onclick=()=>{const it=ds[cur];if(!it||!it.cal)return;let n=0;ds.forEach(d=>{if(d.key===it.key){d.cal=it.cal;n++}});log(`Kalibrierung auf ${n} Bilder (${it.key}) übertragen – gilt für feste Kameras.`);updateUI()};
+$('b-calall').onclick=()=>{const it=ds[cur];if(!it||!it.cal)return;let n=0;ds.forEach(d=>{if(d.key===it.key&&camOf(d)===camOf(it)){d.cal=it.cal;n++}});log(`Kalibrierung auf ${n} Bilder (${camLabel(it)}, ${it.key}) übertragen.`);updateUI()};
 $('flt').onchange=()=>updateUI();$('ovl').onchange=()=>draw();
 addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)||SCR!=='edit')return;if(e.key==='Enter'){$('b-chk').click();return}
  if(e.key==='ArrowLeft')$('b-prev').click();else if(e.key==='ArrowRight')$('b-next').click();
@@ -1445,7 +1449,7 @@ $('b-active').onclick=async()=>{
 /* ---------- Automatische Board-Kalibrierung (AutoBoardDetector aus camera_tablet.html, braucht OpenCV.js per Internet) ---------- */
 async function autoCal(it,prog){const r=await AutoBoardDetector.detect(it.img,{opencvUrl:'https://docs.opencv.org/4.x/opencv.js'},prog||(()=>{}));
  if(!r||!r.points||r.points.length!=19)return null;const W=it.img.naturalWidth,H=it.img.naturalHeight,c=fitCal(r.points.map(p=>({x:p.x/W,y:p.y/H})),W,H);c.conf=r.confidence;return c}
-function emptiest(key){const im=ds.filter(d=>d.key===key),R=refs[key];if(!R)return im[0];let b=im[0],bs=1e18;im.forEach(d=>{let s=0;for(let i=0;i<d.g.g.length;i+=3)s+=Math.abs(d.g.g[i]-R.g[i]);if(s<bs){bs=s;b=d}});return b}
+function emptiest(key,cam=0){const im=ds.filter(d=>d.key===key&&(camOf(d)||0)===cam),R=refs[key];if(!R)return im[0];let b=im[0],bs=1e18;im.forEach(d=>{let s=0;for(let i=0;i<d.g.g.length;i+=3)s+=Math.abs(d.g.g[i]-R.g[i]);if(s<bs){bs=s;b=d}});return b}
 $('b-acal').onclick=async()=>{const it=ds[cur];if(!it||busy)return;busy=true;log('Auto-Kalibrierung läuft (OpenCV.js wird einmalig geladen) …');
  try{const c=await autoCal(it,m=>{$('cal').textContent=m});if(c){it.cal=c;calEdit=false;log(`Auto-Kalibrierung (camera_tablet/OpenCV): Konfidenz ${Math.round(c.conf*100)} % · RMS ${(c.rms*170/91).toFixed(2)} mm · Ausreißer ${c.dropped.length}.`)}else log('Board nicht gefunden – bitte 19 Punkte manuell setzen.')}
  catch(e){log('Auto-Kalibrierung fehlgeschlagen: '+e.message+' (OpenCV.js benötigt Internet).')}busy=false;updateUI()};
@@ -1459,10 +1463,11 @@ async function autoPipe(){
  try{
   stp(0,'⏳');await pause();const nm=medianRefs(true);stp(0,'✅',nm?`${nm} Gruppe(n) berechnet`:'vorhanden oder zu wenige Bilder');
   stp(1,'⏳');let ok=0,tot=0;
-  for(const k of [...new Set(ds.map(d=>d.key))]){const src=emptiest(k);tot++;stp(1,'⏳',k);await pause();
-   try{const c=await autoCal(src,m=>stp(1,'⏳',m));if(c){ds.forEach(d=>{if(d.key===k&&!d.cal)d.cal=c});ok++;log(`Auto-Kalibrierung ${k}: Konfidenz ${Math.round(c.conf*100)} %.`)}else log(`Auto-Kalibrierung ${k}: Board nicht gefunden.`)}
+  const calGroups=[...new Map(ds.map(d=>[calibrationGroupKey(d),{key:d.key,cam:camOf(d)||0}])).values()];
+  for(const g of calGroups){const src=emptiest(g.key,g.cam);tot++;const tag=`${camLabel(src)} · ${g.key}`;stp(1,'⏳',tag);await pause();
+   try{const c=await autoCal(src,m=>stp(1,'⏳',m));if(c){ds.forEach(d=>{if(d.key===g.key&&(camOf(d)||0)===g.cam&&!d.cal)d.cal=c});ok++;log(`Auto-Kalibrierung ${tag}: Konfidenz ${Math.round(c.conf*100)} %.`)}else log(`Auto-Kalibrierung ${tag}: Board nicht gefunden.`)}
    catch(e){log('Auto-Kalibrierung fehlgeschlagen: '+e.message+' (OpenCV.js benötigt Internet).');break}}
-  stp(1,ok==tot?'✅':ok?'⚠️':'❌',`${ok}/${tot} Bildgrößen kalibriert`);
+  stp(1,ok==tot?'✅':ok?'⚠️':'❌',`${ok}/${tot} Kamera-/Bildgrößen kalibriert`);
   stp(2,'⏳');await pause();let n=0,t=0,miss=0;
   ds.forEach(it=>{if(it.rev||done(it).length)return;if(!refs[it.key]){miss++;return}t++;const r=mathDetect(it)||[];if(r.length){it.darts=r.slice(0,MAXD);it.auto=true;n++}});
   stp(2,n?'✅':'⚠️',`${n}/${t} Bilder mit Vorschlag${miss?`, ${miss} ohne Referenz (mind. 3 Bilder je Größe oder ⭐ im Reiter Prüfen)`:''}`);

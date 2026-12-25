@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Dartly Arena – Control Center v1.11</title>
-    <meta name="app-version" content="v1.10">
+    <title>Dartly Arena – Control Center v1.12</title>
+    <meta name="app-version" content="v1.12">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -885,6 +885,8 @@
 
         .dart-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
         .dart-tile { background: var(--card-bg); border: 1px solid var(--glass-border); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; transition: border-color .2s, background .2s; }
+        .dart-tile[data-i] { cursor: pointer; }
+        .dart-tile[data-i]:hover { border-color: rgba(0,255,136,.65); }
         .dart-tile small { color: var(--text-gray); font-size: .74rem; }
         .dart-tile .dt-score svg { display: block; margin: 4px 0 2px; opacity: .55; }
         .dart-tile .dt-score, .dart-tile-sum strong { font: 700 2.3rem Rajdhani, sans-serif; line-height: 1.05; color: #64748b; }
@@ -1111,9 +1113,9 @@
                     <button class="btn-action turn-pause-skip" id="turn-pause-skip" type="button" hidden>Pause vorzeitig beenden</button>
                 </div>
             <div class="dart-tiles" id="dart-tiles" aria-live="polite">
-              <div class="dart-tile" data-i="0"><small>Dart 1</small><strong class="dt-score">—</strong><span class="dt-label">wartet auf Dart</span></div>
-              <div class="dart-tile" data-i="1"><small>Dart 2</small><strong class="dt-score">—</strong><span class="dt-label">frei</span></div>
-              <div class="dart-tile" data-i="2"><small>Dart 3</small><strong class="dt-score">—</strong><span class="dt-label">frei</span></div>
+              <div class="dart-tile" data-i="0" role="button" tabindex="0" aria-label="Dart 1 korrigieren"><small>Dart 1</small><strong class="dt-score">—</strong><span class="dt-label">wartet auf Dart</span></div>
+              <div class="dart-tile" data-i="1" role="button" tabindex="0" aria-label="Dart 2 korrigieren"><small>Dart 2</small><strong class="dt-score">—</strong><span class="dt-label">frei</span></div>
+              <div class="dart-tile" data-i="2" role="button" tabindex="0" aria-label="Dart 3 korrigieren"><small>Dart 3</small><strong class="dt-score">—</strong><span class="dt-label">frei</span></div>
               <div class="dart-tile dart-tile-sum"><small>Aufnahme</small><strong id="tiles-sum">0</strong><span>Punkte</span></div>
             </div>
             <div class="results-layout">
@@ -1135,6 +1137,16 @@
                 <svg id="cam-ring" class="cam-ring" viewBox="0 0 160 160" role="img" aria-label="Lage der Kameras um das Board"></svg>
                 <div class="tri-info"><span class="opt-note" id="tri-status">Wartet auf Kalibrierung</span><span class="opt-note tri-legend"><i class="lg-cam"></i> Kamera &nbsp; <i class="lg-ideal"></i> Idealposition (120°)</span></div>
               </div>
+              <details style="margin:6px 0;padding:7px 9px;border:1px solid var(--glass-border);border-radius:9px;background:rgba(0,0,0,.14)">
+                <summary style="cursor:pointer;font-weight:700">Fusion-Entscheidungsfinder · Gewichte</summary>
+                <div style="display:grid;grid-template-columns:minmax(140px,1fr) minmax(130px,1fr);gap:5px 12px;align-items:center;margin-top:8px;font-size:.72rem">
+                  <label for="tri-position-weight">Kameraposition / Parallaxe</label><span><input id="tri-position-weight" type="range" min="0" max="150" step="10" style="width:78%"> <b id="tri-position-value"></b></span>
+                  <label for="tri-reliability-weight">Historische Kamera-Zuverlässigkeit</label><span><input id="tri-reliability-weight" type="range" min="0" max="150" step="10" style="width:78%"> <b id="tri-reliability-value"></b></span>
+                  <label for="tri-geometry-weight">Geometrie-Penalty</label><span><input id="tri-geometry-weight" type="range" min="0" max="20" step="1" style="width:78%"> <b id="tri-geometry-value"></b></span>
+                  <label for="tri-pair-limit">Max. Streuung für 2er-Paar</label><span><input id="tri-pair-limit" type="range" min="4" max="18" step="1" style="width:78%"> <b id="tri-pair-value"></b></span>
+                </div>
+                <small class="opt-note">Die Paarentscheidung vergleicht Restfehler, Schnittwinkel, Sicht-/Verdeckungsgewichtung und Erkennungskonfidenz. Historische Zuverlässigkeit basiert nur auf mindestens fünf früheren Triangulations-Restfehlern pro Kamera. Regler gelten ab dem nächsten Dart.</small>
+              </details>
               <div class="opt-row">
                 <label class="cam-toggle-label"><input type="checkbox" id="tri-rescue" checked><span>Einzelkamera-Rettung</span></label>
                 <span class="opt-note">Ein sicherer Treffer (Sicherheit ab 85 %), den nach 5 Sekunden keine zweite Kamera bestätigt hat, wird als „unsicher“ gezählt, solange die Aufnahme sonst unvollständig wäre. Bei „Aus“ werden solche Treffer verworfen.</span>
@@ -1243,8 +1255,9 @@
     <!-- SCRIPT CONTAINER -->
     <script>
 /* ===== Dartly Arena – Version & Cache-Update ===== */
-const APP_VERSION = 'v1.11';
+const APP_VERSION = 'v1.12';
 const CHANGELOG = [
+  ['v1.12', 'Trefferbild: jede der drei Dart-Kacheln direkt korrigierbar; Aufnahme- und Gesamtsumme, letzter Treffer, Wurfliste und Statistik werden bei jeder Korrektur synchron aktualisiert · ZIP-Übergabe an den KI-Trainer mit Annotationen und 19-Punkt-Kalibrierung'],
   ['v1.11', 'Kamera-Seite startet die Webcam sofort automatisch (keine Web-Verbindung noetig) · Datensatz: pro Aufnahme genau EIN Screenshot mit den erkannten Spitzen-Annotationen statt drei Bilder · Export Tip-only (nur Klasse 0 dart_tip) mit Kalibrierpunkten fuer den Trainer'],
   ['v1.9', 'Schnellere Zählung (fehlt eine Kamera, wird nach 0,7 s mit den übrigen gezählt und später verfeinert), Erkennungsstatistik (Aufnahmen mit 3 Darts, Bestätigung, Zeit bis Zählung, Sichtquote und Geister je Kamera, automatische Hinweise), Einzelkamera-Rettung für sichere Treffer, die keine zweite Kamera bestätigt, Datensatz-Aufnahme wartet auf die verfeinerte Triangulation'],
   ['v1.8', 'Zuverlässige Erkennung aller 3 Darts: Abgleich der Kameras mit der Triangulation (Geister-Treffer werden aus der Kamera entfernt, damit sie nicht „voll“ ist und den echten 3. Dart verpasst), späte Kameras werden nachträglich zugeordnet, Doppelmeldungen desselben Darts werden verworfen, bei uneiniger 3. Kamera zählt die beste Zweier-Kombination, Bilanz je Kamera im Status'],
@@ -3246,8 +3259,12 @@ class MultiCam {
   //  – frühere Darts im Sehstrahl verdecken die Spitze (Dart 2 und 3)
   static viewWeights(dets, X, axisDir, zT, o = {}) {
     const lenU = (o.lenMm ?? 45) / MM_PER_UNIT, placed = (o.placed || []).filter(p => p.id !== o.skipId), T = [X.x, X.y, zT], w = [], info = [];
-    dets.forEach(d => {
-      let f = 1; const tags = [];
+    const az = dets.map(d => Math.atan2(d.C[1] - X.y, d.C[0] - X.x)), pw = Math.max(0, Math.min(1.5, o.positionWeight ?? 0.9));
+    dets.forEach((d, i) => {
+      let f = 1; const tags = [], baselines = az.filter((_, j) => j !== i).map(a => Math.abs(Math.sin(az[i] - a)));
+      const posQ = baselines.length ? baselines.reduce((a, b) => a + b, 0) / baselines.length : 1;
+      // Geringe Parallaxe bedeutet ähnliche Kamerablicke und unsicheren Tiefenschnitt. Bei pw=0 bleibt der alte Gewichtspfad erhalten.
+      f *= 1 - 0.48 * (pw / 1.5) * (1 - posQ); if (posQ < 0.3) tags.push('schwache Parallaxe');
       if (axisDir) { const s2 = Math.max(0, 1 - MultiCam.dot(d.dTip, axisDir) ** 2); f *= 0.45 + 0.55 * s2; if (s2 < 0.35) tags.push('Sicht längs Dart'); }
       const elev = Math.max(0, -d.dTip[2]); f *= 0.55 + 0.45 * Math.min(1, elev / 0.45); if (elev < 0.25) tags.push('flacher Winkel');
       for (const p of placed) {
@@ -3256,7 +3273,7 @@ class MultiCam {
         const dist = MultiCam.segDist(d.C, T, a, b) * MM_PER_UNIT;
         if (dist < 6) { f *= 0.3 + 0.7 * Math.max(0, (dist - 1.5) / 4.5); tags.push('Dart im Sehstrahl'); }
       }
-      f = Math.max(0.08, Math.min(1, f)); w.push(f); info.push({ name: d.name || '', w: f, tags: [...new Set(tags)] });
+      f = Math.max(0.08, Math.min(1, f)); w.push(f); info.push({ name: d.name || '', w: f, posQ, tags: [...new Set(tags)] });
     });
     return { w, info };
   }
@@ -3783,7 +3800,7 @@ const Dataset = {
     files.push({name:'annotations.json',data:enc.encode(JSON.stringify({format:'dart-ai-annotations',version:2,annotations},null,2))});
     files.push({name:'calibration.json',data:enc.encode(JSON.stringify({format:'dart-ai-calibration',version:1,calibrations},null,2))});
     files.push({ name: 'datasets/darts/data.yaml', data: enc.encode('path: .\ntrain: images/train\nval: images/val\nnames:\n  0: dart_tip\n') });
-    files.push({name:'README-AI-TRAINER.txt',data:enc.encode('Dartly Kamera-Datensatz (ab 1.11: EIN Screenshot pro Aufnahme)\n\nEnthält Bilder, YOLO-Labels, Metadaten, annotations.json und calibration.json für den Dart-KI-Trainer.\n19 normalisierte Kalibrierpunkte stehen in annotations[].cal und zusätzlich in calibration.json.\nKlasse: 0 = dart_tip (nur die Spitze / Einschlagpunkt, festes Quadrat von ca. 16 mm). Kein Flight mehr.\nJe Aufnahme wird genau EIN Screenshot gespeichert (zufällig gewählte Kamera: mal Kamera 1, mal 2, mal 3), mit den bereits erkannten Spitzen-Markierungen direkt im Bild eingezeichnet. Die Annotationen stehen zusätzlich in meta/*.json (tipPx, tipBox) und in annotations.json (darts[].tip, normalisiert) sowie die 19 Kalibrierpunkte (cal.pts) für die Board-Spinne im Trainer.\nDie Labels stammen aus der Triangulation und werden in die zufällig gewählte Kamera zurückprojiziert; in meta/*.json stehen je Dart Score, Koordinate in mm, genutzte Kameras, Methode, Streuung, Steckwinkel sowie Kalibrierung und Kameraposition.\nDie Aufnahmegruppen bleiben gemeinsam in TRAIN oder VAL.\nAlle automatisch erfassten Dart-Markierungen sind zunächst ungeprüft (auto=true, rev=false). Im Trainer kontrollieren/korrigieren und mit \u201eGeprüft\u201c bestätigen, bevor sie trainiert werden.\nFür verschiedene Kameraperspektiven und Dartboards genügend unabhängige Sessions in TRAIN und VAL sammeln.\n')});
+    files.push({name:'README-AI-TRAINER.txt',data:enc.encode('Dartly Kamera-Datensatz (ab 1.12: EIN Screenshot pro Aufnahme)\n\nEnthält Bilder, YOLO-Labels, Metadaten, annotations.json und calibration.json für den Dart-KI-Trainer.\n19 normalisierte Kalibrierpunkte stehen in annotations[].cal und zusätzlich in calibration.json.\nKlasse: 0 = dart_tip (nur die Spitze / Einschlagpunkt, festes Quadrat von ca. 16 mm). Kein Flight mehr.\nJe Aufnahme wird genau EIN Screenshot gespeichert (zufällig gewählte Kamera: mal Kamera 1, mal 2, mal 3), mit den bereits erkannten Spitzen-Markierungen direkt im Bild eingezeichnet. Die Annotationen stehen zusätzlich in meta/*.json (tipPx, tipBox) und in annotations.json (darts[].tip, normalisiert) sowie die 19 Kalibrierpunkte (cal.pts) für die Board-Spinne im Trainer.\nDie Labels stammen aus der Triangulation und werden in die zufällig gewählte Kamera zurückprojiziert; in meta/*.json stehen je Dart Score, Koordinate in mm, genutzte Kameras, Methode, Streuung, Steckwinkel sowie Kalibrierung und Kameraposition.\nDie Aufnahmegruppen bleiben gemeinsam in TRAIN oder VAL.\nAlle automatisch erfassten Dart-Markierungen sind zunächst ungeprüft (auto=true, rev=false). Im Trainer kontrollieren/korrigieren und mit \u201eGeprüft\u201c bestätigen, bevor sie trainiert werden.\nFür verschiedene Kameraperspektiven und Dartboards genügend unabhängige Sessions in TRAIN und VAL sammeln.\n')});
     return this.zip(files);
   }
 };
@@ -4528,14 +4545,14 @@ class AutoDartsEngine {
       }
     }
 
-    let blobs = this.motion.blobs(d.mask);
+    let blobs = this.motion.blobs(d.mask), sensitivePassUsed = false;
     if (!blobs.length) {
-      // Zweiter Versuch mit empfindlicherer Schwelle (dunkler Dart auf dunklem Feld, schwacher Kontrast),
-      // damit ein kaum sichtbarer Dart nicht stillschweigend in die Referenz übernommen wird
+      // Schwacher Kontrast: zusätzlicher Pass nur bei leerem Standardpass, damit der schnelle Normalweg unverändert bleibt.
+      sensitivePassUsed = true;
       const d2 = this.motion.diff(g, this.reference, { scale: 0.55 });
       if (d2.ratio <= m.maxChangeRatio) {
         blobs = this.motion.blobs(d2.mask);
-        if (blobs.length) console.info(`[Erkennung] Dart nur mit empfindlicher Schwelle gefunden (Δ ${d2.count} px)`);
+        if (blobs.length) console.info(`[Erkennung] empfindlicher Zweitpass (Δ ${d2.count} px)`);
       }
     }
     if (!blobs.length) {
@@ -4584,16 +4601,35 @@ class AutoDartsEngine {
       this.reference = g; this.refFull = cur; this.state = 'armed'; this.setStatus('Aufnahme beendet'); return;
     }
 
-    // Bis zu 3 ausreichend große Kandidaten prüfen; physikalisch unmögliche Steckwinkel werden übergangen.
-    let loc = null;
-    for (const bl of blobs.slice(0, 3)) {
-      if (loc && bl.length < 0.25 * blobs[0].length) break;
-      let l = null;
-      try { l = await this.multiFrame(this.locateDart(bl, cur), bl); } catch (e) { console.warn('Dart-Lokalisierung übersprungen', e); }
-      if (!l) continue;
-      if (!loc) loc = l;
-      if (!l.implausible) { loc = l; break; }
-      console.info(`[Physik] Kandidat verworfen: ${l.physics?.reason || 'unplausibel'}` + (l.tiltDeg != null ? ` (Steckwinkel ${l.tiltDeg.toFixed(0)}°)` : '') + (l.physics?.LneedMm ? ` (nötige Länge ${l.physics.LneedMm} mm)` : ''));
+    // Bis zu sechs Kandidaten, aber sofortiger Abbruch beim ersten plausiblen Treffer.
+    // Ein enger Mindestgrößenfilter verhindert, dass kleine Schatten das Ergebnis verdrängen.
+    const scanCandidates = async list => {
+      let implausible = null;
+      for (const bl of list.slice(0, 6)) {
+        if (bl.length < 0.12 * list[0].length) continue;
+        let l = null;
+        try { l = await this.multiFrame(this.locateDart(bl, cur), bl); } catch (e) { console.warn('Dart-Lokalisierung übersprungen', e); }
+        if (!l) continue;
+        if (!l.implausible) return l;
+        if (!implausible) implausible = l;
+        console.info(`[Physik] Kandidat verworfen: ${l.physics?.reason || 'unplausibel'}` + (l.tiltDeg != null ? ` (Steckwinkel ${l.tiltDeg.toFixed(0)}°)` : '') + (l.physics?.LneedMm ? ` (nötige Länge ${l.physics.LneedMm} mm)` : ''));
+      }
+      return implausible;
+    };
+    let loc = await scanCandidates(blobs);
+    if ((!loc || loc.implausible) && !sensitivePassUsed) {
+      // Nur bei Fehlversuch: dunkle/teilverdeckte Spitze mit empfindlicher Schwelle erneut suchen.
+      sensitivePassUsed = true;
+      const d2 = this.motion.diff(g, this.reference, { scale: 0.55 });
+      if (d2.ratio <= m.maxChangeRatio) {
+        const weakBlobs = this.motion.blobs(d2.mask);
+        if (weakBlobs.length) {
+          console.info(`[Erkennung] empfindlicher Zweitpass nach verworfenen Kandidaten (Δ ${d2.count} px)`);
+          const retry = await scanCandidates(weakBlobs);
+          if (retry && !retry.implausible) loc = retry;
+          else if (!loc && retry) loc = retry;
+        }
+      }
     }
     if (!loc) {
       this.reference = g; this.refFull = cur; this.state = 'armed';
@@ -4932,8 +4968,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       pos.setAttribute('class', 'dart-pos latest');
       pos.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
       const dot = document.createElementNS(NS, 'circle');
-      dot.setAttribute('class', 'impact-dot'); dot.setAttribute('cx', '0'); dot.setAttribute('cy', '0'); dot.setAttribute('r', '2.2');
-      dot.setAttribute('style', 'fill:#ff1f37;stroke:none;filter:none');
+      dot.setAttribute('class', 'impact-dot'); dot.setAttribute('cx', '0'); dot.setAttribute('cy', '0'); dot.setAttribute('r', '1.5');
+      dot.setAttribute('style', 'fill:#ff1f37;stroke:#fff;stroke-width:0.7;filter:none');
       pos.appendChild(dot);
       return pos;
     }
@@ -4961,7 +4997,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const h = tiles.hits[i];
         el.classList.toggle('filled', !!h); el.classList.toggle('next', !h && i === tiles.hits.length);
         el.querySelector('.dt-score').innerHTML = h ? String(h.points) : DART_ICON;
-        el.querySelector('.dt-label').textContent = h ? h.label + (h.unsure ? ' ?' : '') : (i === tiles.hits.length ? 'wartet auf Dart' : 'frei');
+        el.querySelector('.dt-label').textContent = h ? h.label + (h.unsure ? ' ?' : '') + (h.corrected ? ' · korrigiert' : '') : (i === tiles.hits.length ? 'wartet auf Dart' : 'frei');
+        el.setAttribute('aria-label', h ? `Dart ${i + 1}: ${h.label}, ${h.points} Punkte. Zum Korrigieren aktivieren.` : `Dart ${i + 1}: ${i === tiles.hits.length ? 'wartet auf Dart' : 'frei'}`);
       });
       $('tiles-sum').textContent = tiles.hits.reduce((s, h) => s + h.points, 0);
       if (turnPaintHook) turnPaintHook();
@@ -5138,7 +5175,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (scoreStat) { scoreStat.points = res.points; scoreStat.label = res.label; } else stats.scoreHistory.push({ id: row._statId, points: res.points, label: res.label, corrected: !!res.corrected });
       saveStats(); paintStats();
       {
-        const entry = { id: res.clusterId, points: res.points, label: res.label, unsure: !!res.unsure, corrected: !!res.corrected };
+        const entry = { id: res.clusterId, points: res.points, label: res.label, unsure: !!res.unsure, corrected: !!res.corrected, row };
         const k = res.clusterId != null ? tiles.hits.findIndex(h => h.id === res.clusterId) : -1;
         if (k >= 0) tiles.hits[k] = entry; else if (tiles.hits.length >= 3) tiles.hits = [entry]; else tiles.hits.push(entry);   // 4. Dart ohne Reset = neue Aufnahme
         paintTiles();
@@ -5164,16 +5201,29 @@ document.addEventListener('DOMContentLoaded', async () => {
       const delta = next.points - old.points;
       row._scoreResult = next; row.innerHTML = `<span>${next.label}<small> (korrigiert, war ${next.original})${next.subZone ? ` · ${next.subZone}` : ''}${row._scoreCamera ? ` · ${row._scoreCamera}` : ''} · Score ändern</small></span><span>+${next.points}</span>`;
       total += delta; turnSum += delta; totalEl.textContent = total;
-      const tile = next.clusterId != null ? tiles.hits.find(h => h.id === next.clusterId) : null; if (tile) { tile.points = next.points; tile.label = next.label; tile.corrected = true; paintTiles(); }
+      const tile = tiles.hits.find(h => h.row === row || (next.clusterId != null && h.id === next.clusterId)); if (tile) { tile.points = next.points; tile.label = next.label; tile.corrected = true; paintTiles(); }
       const logged = tri.turnLog.find(x => x.id != null && x.id === next.clusterId); if (logged) { logged.points = next.points; logged.label = next.label; logged.corrected = true; }
       if (entry) { entry.points = next.points; entry.label = next.label; entry.corrected = true; }
-      const scoreStat = stats.scoreHistory.find(x => x.id === row._statId); if (scoreStat) { scoreStat.points = next.points; scoreStat.label = next.label; scoreStat.corrected = true; }
+      let scoreStat = stats.scoreHistory.find(x => x.id === row._statId);
+      if (!scoreStat) { scoreStat = { id: row._statId, points: old.points, label: old.label, corrected: !!old.corrected }; stats.scoreHistory.push(scoreStat); }
+      scoreStat.points = next.points; scoreStat.label = next.label; scoreStat.corrected = true;
+      if (!row._fixedCounted) { if (window.Dartly110 && typeof window.Dartly110.recordFixed === 'function') window.Dartly110.recordFixed(entry?.cams || []); row._fixedCounted = true; }
       saveStats(); paintStats();
       document.querySelectorAll('.dart-pos').forEach(el => { if (String(el.dataset.cluster) === String(next.clusterId)) { el.dataset.label = next.label; el.dataset.points = String(next.points); } });
       if (list.firstElementChild === row) { $('board-last-hit').textContent = `${next.label} (korrigiert)`; $('board-last-score').innerHTML = `${next.points} Pkt <span class="score-dart-mark" aria-hidden="true">${DART_ICON}</span>`; }
     }
     list.addEventListener('click', e => { const row = e.target.closest('.throw-row'); if (row && !row.classList.contains('throw-total-row')) correctThrow(row); });
     list.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('throw-row')) { e.preventDefault(); correctThrow(e.target); } });
+    const dartTiles = $('dart-tiles');
+    dartTiles.addEventListener('click', e => {
+      const tileEl = e.target.closest('.dart-tile[data-i]'); if (!tileEl) return;
+      const hit = tiles.hits[Number(tileEl.dataset.i)]; if (hit?.row) correctThrow(hit.row);
+    });
+    dartTiles.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tileEl = e.target.closest('.dart-tile[data-i]'); if (!tileEl) return;
+      e.preventDefault(); const hit = tiles.hits[Number(tileEl.dataset.i)]; if (hit?.row) correctThrow(hit.row);
+    });
     boardSvgs.forEach(svg => svg && svg.addEventListener('click', e => {
       const marker=e.target.closest('.dart-pos'); if(!marker)return;
       const cid=marker.dataset.cluster, did=marker.dataset.dartId;
@@ -5306,7 +5356,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // ── Kamerasystem: Triangulation über alle aktiven Kameras (gleicher Dart aus mehreren Kameras → ein Treffer) ──
-    const tri = { clusters: [], seq: 0, windowMs: 3200, graceMs: 700, confirmMs: 4800, matchUnits: 14, rayMatchMm: 6, axisWeight: 0.5, last: '', bias: {}, warn: '', placed: [], turnLog: [], seen: [], rescue: true };
+    const tri = { clusters: [], seq: 0, windowMs: 3200, graceMs: 700, confirmMs: 4800, matchUnits: 14, rayMatchMm: 6, axisWeight: 0.5,
+      positionWeight: 0.9, reliabilityWeight: 1, geometryWeight: 8, pairMaxSpreadMm: 10, pairSwitchMarginMm: 1.5, minParallaxQ: 0.18,
+      last: '', bias: {}, warn: '', placed: [], turnLog: [], seen: [], rescue: true };
+    try { const saved = JSON.parse(localStorage.getItem('dartly_tri_settings_v1') || 'null'); if (saved) for (const k of ['positionWeight','reliabilityWeight','geometryWeight','pairMaxSpreadMm']) if (Number.isFinite(+saved[k])) tri[k] = +saved[k]; } catch (_) {}
+    tri.positionWeight=Math.max(0,Math.min(1.5,tri.positionWeight));tri.reliabilityWeight=Math.max(0,Math.min(1.5,tri.reliabilityWeight));tri.geometryWeight=Math.max(0,Math.min(20,tri.geometryWeight));tri.pairMaxSpreadMm=Math.max(4,Math.min(18,tri.pairMaxSpreadMm));
+    const saveTriSettings = () => { try { localStorage.setItem('dartly_tri_settings_v1', JSON.stringify({ positionWeight: tri.positionWeight, reliabilityWeight: tri.reliabilityWeight, geometryWeight: tri.geometryWeight, pairMaxSpreadMm: tri.pairMaxSpreadMm })); } catch (_) {} };
+    const triControls = [
+      ['tri-position-weight','tri-position-value','positionWeight',100,v=>`${v}%`,0,150],
+      ['tri-reliability-weight','tri-reliability-value','reliabilityWeight',100,v=>`${v}%`,0,150],
+      ['tri-geometry-weight','tri-geometry-value','geometryWeight',1,v=>`${v} mm`,0,20],
+      ['tri-pair-limit','tri-pair-value','pairMaxSpreadMm',1,v=>`${v} mm`,4,18]
+    ];
+    triControls.forEach(([id,out,key,scale,fmt,min,max])=>{const el=$(id),label=$(out);if(!el)return;el.value=String(Math.max(min,Math.min(max,Math.round(tri[key]/scale))));if(label)label.textContent=fmt(el.value);el.addEventListener('input',()=>{tri[key]=Math.max(min,Math.min(max,+el.value))*scale;if(label)label.textContent=fmt(el.value);saveTriSettings();tri.last='Fusionparameter gespeichert · gilt ab dem nächsten Dart';paintTri()})});
     triResetHook = () => { if (tri.turnLog.length) { stats.turns.push(tri.turnLog.length); saveStats(); paintStats(); } tri.placed = []; tri.turnLog = []; tri.seen = []; };
     const triStatus = $('tri-status');
     try { localStorage.removeItem('dartly_tri'); } catch (_) {}
@@ -5465,21 +5527,35 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (n < 2) { tri.last = `Nur 1 Kamera hat den Dart gesehen (${camState(cl)}) · nicht gezählt, Triangulation braucht mindestens 2`; paintTri(); return; }
       let out = res, label = slot.name, placedDir = null;
       if (n > 1) {
-        const cf = m => Math.max(0.15, Math.min(1, m.res.confidence || 0.4)), meanConf = cl.members.reduce((s, m) => s + cf(m), 0) / n;
-        let f = dets.length >= 2 ? MultiCam.fuse(dets.map(m => ({ ...m.det, conf: cf(m), name: m.slot.name })), { depthU: (P.depthMm || 0) / MM_PER_UNIT, axisWeight: tri.axisWeight, placed: tri.placed, skipId: cl.id, lenMm: Math.min(60, (engine.dartStats && engine.dartStats.lengthMm && engine.dartStats.lengthMm()) || 45) }) : null;
-        let fx, fy, spread, method, usedPair = null; placedDir = f && f.axisDir ? f.axisDir : null;
+        const baseCf = m => Math.max(0.15, Math.min(1, m.res.confidence || 0.4));
+        const cameraReliability = m => { const a=(tri.bias[m.slot.id]||[]).slice().sort((x,y)=>x-y); if(a.length<5)return 1; const med=a[a.length>>1],raw=1/(1+(med/5)**2); return Math.max(0.35,Math.min(1,raw)); };
+        const cf = m => baseCf(m) * (1 - 0.45 * Math.min(1,tri.reliabilityWeight/1.5) * (1-cameraReliability(m)));
+        let meanConf = cl.members.reduce((s, m) => s + cf(m), 0) / n;
+        const fuseOpts = { depthU: (P.depthMm || 0) / MM_PER_UNIT, axisWeight: tri.axisWeight, positionWeight: tri.positionWeight, placed: tri.placed, skipId: cl.id, lenMm: Math.min(60, (engine.dartStats && engine.dartStats.lengthMm && engine.dartStats.lengthMm()) || 45) };
+        let f = dets.length >= 2 ? MultiCam.fuse(dets.map(m => ({ ...m.det, conf: cf(m), name: m.slot.name })), fuseOpts) : null;
+        let fx, fy, spread, method, usedPair = null, decisionScore = null; placedDir = f && f.axisDir ? f.axisDir : null;
         if (f) { fx = f.x; fy = f.y; spread = f.spreadMm; method = f.method; }
         else { const sw = cl.members.reduce((s, m) => s + cf(m), 0); fx = cl.members.reduce((s, m) => s + m.res.board.x * cf(m), 0) / sw; fy = cl.members.reduce((s, m) => s + m.res.board.y * cf(m), 0) / sw;
           spread = Math.max(...cl.members.map(m => Math.hypot(m.res.board.x - fx, m.res.board.y - fy))) * MM_PER_UNIT; method = 'Mittelwert (ohne Strahlen)'; }
-        if ((!Number.isFinite(spread) || spread > 20) && dets.length >= 3) {   // drei Kameras uneinig: beste Zweier-Kombination nehmen, statt den Dart zu verlieren
-          let best = null;
-          for (let i = 0; i < dets.length; i++) for (let j = i + 1; j < dets.length; j++) {
-            const pf = MultiCam.fuse([i, j].map(k => ({ ...dets[k].det, conf: cf(dets[k]), name: dets[k].slot.name })), { depthU: (P.depthMm || 0) / MM_PER_UNIT, axisWeight: tri.axisWeight, placed: tri.placed, skipId: cl.id, lenMm: Math.min(60, (engine.dartStats && engine.dartStats.lengthMm && engine.dartStats.lengthMm()) || 45) });
-            if (pf && Number.isFinite(pf.spreadMm) && (!best || pf.spreadMm < best.f.spreadMm)) best = { f: pf, i, j };
+        // Entscheidungsfinder: bei drei Kameras alle Paare anhand Restfehler, Parallaxe, View-Gewichten,
+        // Erkennungskonfidenz und Ausschlusskosten ranken. Ein Paar darf nur gewinnen, wenn es plausibel besser ist.
+        const rankFusion = (candidate, src) => {
+          if(!candidate||!Number.isFinite(candidate.spreadMm))return Infinity;
+          const q=candidate.geom?.pairQ??0, v=candidate.viewW?.length?candidate.viewW.reduce((a,b)=>a+(b.posQ??q),0)/candidate.viewW.length:q;
+          const used=candidate.used??Math.max(0,src.length-(candidate.rejected||[]).length), avg=src.reduce((a,d)=>a+Math.max(.15,Math.min(1,d.conf||.4)),0)/Math.max(1,src.length);
+          return candidate.spreadMm+tri.geometryWeight*(1-(.65*q+.35*v))+2.5*Math.max(0,dets.length-used)+3*(1-avg)+2*(candidate.rejected||[]).length;
+        };
+        if (dets.length >= 3) {
+          const allDet=dets.map(m=>({...m.det,conf:cf(m),name:m.slot.name})); let best=null;
+          for(let i=0;i<dets.length;i++)for(let j=i+1;j<dets.length;j++){
+            const src=[allDet[i],allDet[j]],pf=MultiCam.fuse(src,fuseOpts);
+            if(!pf||!Number.isFinite(pf.spreadMm)||pf.spreadMm>tri.pairMaxSpreadMm||(pf.geom?.pairQ??0)<tri.minParallaxQ)continue;
+            const score=rankFusion(pf,src);if(!best||score<best.score)best={f:pf,i,j,score};
           }
-          if (best && best.f.spreadMm <= 10) {
-            f = best.f; fx = f.x; fy = f.y; spread = f.spreadMm; usedPair = [best.i, best.j]; placedDir = f.axisDir || null;
-            method = `Paar ${dets[best.i].slot.name.replace('Kamera ', 'K')}+${dets[best.j].slot.name.replace('Kamera ', 'K')} (dritte Kamera uneinig)`;
+          const fullScore=rankFusion(f,allDet);
+          if(best&&(!f||best.score+tri.pairSwitchMarginMm<fullScore)){
+            f=best.f;fx=f.x;fy=f.y;spread=f.spreadMm;usedPair=[best.i,best.j];decisionScore=best.score;placedDir=f.axisDir||null;
+            method=`Entscheidungsfinder: Paar ${dets[best.i].slot.name.replace('Kamera ','K')}+${dets[best.j].slot.name.replace('Kamera ','K')} (Score ${best.score.toFixed(1)})`;
           }
         }
         if (!Number.isFinite(spread) || spread > 20) {
@@ -5494,20 +5570,21 @@ document.addEventListener('DOMContentLoaded', async () => {
           stats.dups++; saveStats(); paintStats();
           tri.last = `Doppelmeldung verworfen (nur ${(Math.hypot(dup.x - fx, dup.y - fy) * MM_PER_UNIT).toFixed(1)} mm neben einem bereits gezählten Dart)`; paintTri(); return;
         }
+        const usedDetIndices=usedPair||dets.map((_,i)=>i).filter(i=>!f?.rejected?.includes(i)), usedDets=usedDetIndices.map(i=>dets[i]);
+        if(usedDets.length)meanConf=usedDets.reduce((a,m)=>a+cf(m),0)/usedDets.length;
         cl.members.forEach(m => { m.rec.confirmed = true; });
         out = Scoring.fromBoard(fx, fy, engine.cfg.radii);
-        Object.assign(out, { fused: true, triangulated: !!f, cameras: n, cam: res.cam, boardFlight: res.boardFlight, dartId: res.dartId, cameraAgreement: spread,
-          confidence: Math.max(0, Math.min(0.99, meanConf * (f && f.geom ? 0.6 + 0.4 * f.geom.pairQ : 1) * Math.exp(-spread / 12) + 0.08 * (n - 1))), triMethod: method, triRejected: f ? f.rejected.map(i => dets[i].slot ? dets[i].slot.name : dets[i].name) : [], tiltDeg: (f && f.tiltDeg != null) ? f.tiltDeg : res.tiltDeg, dartLengthMm: f && f.lengthMm ? f.lengthMm : res.dartLengthMm });
-        label = `Triangulation · ${n} Kameras`;
-        if (spread > 8) out.unsure = true;
+        Object.assign(out, { fused: true, triangulated: !!f, cameras: Math.max(1,usedDets.length||n), cam: res.cam, boardFlight: res.boardFlight, dartId: res.dartId, cameraAgreement: spread,
+          confidence: Math.max(0, Math.min(0.99, meanConf * (f && f.geom ? 0.6 + 0.4 * f.geom.pairQ : 1) * Math.exp(-spread / 12) + 0.08 * Math.max(0,usedDets.length - 1))), triMethod: method, triRejected: f ? f.rejected.map(i => dets[i].slot ? dets[i].slot.name : dets[i].name) : [], tiltDeg: (f && f.tiltDeg != null) ? f.tiltDeg : res.tiltDeg, dartLengthMm: f && f.lengthMm ? f.lengthMm : res.dartLengthMm });
+        label = `Triangulation · ${usedDets.length||n} Kamera${(usedDets.length||n)===1?'':'s'} genutzt`;
+        if (spread > 8 || (f?.geom && f.geom.pairQ < tri.minParallaxQ)) out.unsure = true;
         if (usedPair) { out.unsure = true; out.triRejected = dets.filter((m, k) => !usedPair.includes(k)).map(m => m.slot.name); }
         if (f && f.axisDir && f.tiltDeg > 3) out.boardFlight = { x: fx + f.axisDir[0] * 20, y: fy + f.axisDir[1] * 20 };   // Flugrichtung aus der 3D-Dartachse
         if (f && f.lengthMm && f.q >= 0.5 && f.tiltDeg != null && f.tiltDeg < 30 && engine.dartStats && engine.dartStats.add(f.lengthMm)) console.info(`[Dartlänge] aus Triangulation ${f.lengthMm.toFixed(0)} mm · gelernt ${engine.dartStats.lengthMm().toFixed(0)} mm (${engine.dartStats.n} Würfe)`);
-        console.info(`[Triangulation] ${out.label} · ${n} Kameras · ${method} · Streuung ${spread.toFixed(1)} mm` + (f && f.axisMm != null ? ` · Achse ${f.axisMm.toFixed(1)} mm` : '') + (f && f.tiltDeg != null ? ` · Steckwinkel ${f.tiltDeg.toFixed(0)}°` : '') + (f && f.lengthMm ? ` · Länge ${f.lengthMm.toFixed(0)} mm` : ''));
-        if (f && !usedPair) {
-          const zT = -((P.depthMm || 0) / MM_PER_UNIT);
-          dets.forEach((m, i) => {   // systematischen Versatz je Kamera gegenüber dem Gesamtergebnis mitführen (Kalibrier-Check)
-            if (f.rejected.includes(i)) return;
+        console.info(`[Triangulation] ${out.label} · ${method} · Streuung ${spread.toFixed(1)} mm` + (f && f.axisMm != null ? ` · Achse ${f.axisMm.toFixed(1)} mm` : '') + (f && f.tiltDeg != null ? ` · Steckwinkel ${f.tiltDeg.toFixed(0)}°` : '') + (f && f.lengthMm ? ` · Länge ${f.lengthMm.toFixed(0)} mm` : ''));
+        if (f) {
+          const zT = -((P.depthMm || 0) / MM_PER_UNIT), usedForBias=usedDetIndices.map(i=>dets[i]);
+          usedForBias.forEach(m => {   // robuster historischer Restfehler je beitragender Kamera
             const sp = MultiCam.rayPlane(m.det.C, m.det.dTip, zT); if (!sp) return;
             const b = (tri.bias[m.slot.id] = tri.bias[m.slot.id] || []); b.push(Math.hypot(sp.x - f.tipX, sp.y - f.tipY) * MM_PER_UNIT); if (b.length > 24) b.shift();
           });
@@ -5517,7 +5594,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const gtxt = f && f.geom ? ` · Winkel ${f.geom.maxGapDeg.toFixed(0)}° max. Lücke` : '';
         const rtxt = f && f.rejected.length ? ` · ${f.rejected.map(i => dets[i].slot.name).join(', ')} verworfen (Ausreißer)` : '';
         const wtxt = f && f.viewW ? ' · Gewichte ' + f.viewW.map(v => `${v.name.replace('Kamera ', 'K')} ${v.w.toFixed(2)}${v.tags.length ? ' (' + v.tags.join(', ') + ')' : ''}`).join(' · ') : '';
-        tri.last = `${camState(cl)} · ${method} · Streuung ${spread.toFixed(1)} mm${gtxt}${rtxt}${wtxt}`; paintTri();
+        tri.last = `${camState(cl)} · ${method} · Streuung ${spread.toFixed(1)} mm${decisionScore!=null?` · Entscheidungswert ${decisionScore.toFixed(1)}`:''}${gtxt}${rtxt}${wtxt}`; paintTri();
       }
       if (cl.row) {
         cl.row.remove(); total -= cl.last.points; turnSum -= cl.last.points;
@@ -6169,11 +6246,11 @@ details.v110-details{border:1px solid var(--glass-border);border-radius:10px;pad
 details.v110-details summary{cursor:pointer;font-weight:700;font-size:.8rem;color:#e8eef8}
 </style>
 
-<button id="v110-toggle" type="button" title="v1.10 USB-Erkennung, Fusion und Statistik ein-/ausblenden">⚙ v1.10 USB · Fusion · Statistik</button>
+<button id="v110-toggle" type="button" title="USB-Erkennung, Fusion und Statistik ein-/ausblenden">⚙ 1.12 · USB · Fusion · Statistik</button>
 <div id="v110-root" class="v110-collapsed">
   <div class="v110-banner">
-    <span class="v110-tag">v1.10 · USB-ONLY</span>
-    <div><b>Neu in 1.10:</b> Automatische USB-Kameraerkennung mit bevorzugter R3-Auswahl · kein QR-Code / kein Handy-Pairing / kein WebRTC mehr ·
+    <span class="v110-tag">v1.12 · USB-ONLY</span>
+    <div><b>USB-Kameraerkennung:</b> Automatische USB-Kameraerkennung mit bevorzugter R3-Auswahl · kein QR-Code / kein Handy-Pairing / kein WebRTC mehr ·
     <b>2-von-3-Trefferfusion</b> mit Begründung · ehrliche Qualitätsstatistik (Korrekturen zählen nicht als Auto-Treffer).<br>
     <span class="v110-note">Deine bestehende Engine (Kalibrierung, Triangulation, Physik) läuft unverändert weiter – dieses Panel ergänzt sie nur.</span></div>
   </div>
