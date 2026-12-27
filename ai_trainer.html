@@ -914,7 +914,10 @@ function fitCal(pts,width=1,height=1){
  const H0=Homography.rescaleSource(fit.H,W,Hh),H=H0.map(r=>r.slice());
  H[0]=H0[0].map((v,i)=>(v-100*H0[2][i])/91);H[1]=H0[1].map((v,i)=>(v-100*H0[2][i])/91);
  const Hb=Homography.invert(H);if(!Hb)throw new Error('Homographie nicht invertierbar.');
- const flat=M=>[M[0][0],M[0][1],M[0][2],M[1][0],M[1][1],M[1][2],M[2][0],M[2][1]];
+ // hp() nutzt eine Homographie mit implizitem M[2][2] = 1. Das gilt auch
+ // für die inverse Matrix erst nach Normierung; sonst schrumpft die Spinne
+ // beim Rückprojizieren in Richtung einer Bildecke.
+ const flat=M=>{const z=M[2][2];if(!Number.isFinite(z)||Math.abs(z)<1e-12)throw new Error('Inverse Homographie nicht normalisierbar.');return[M[0][0]/z,M[0][1]/z,M[0][2]/z,M[1][0]/z,M[1][1]/z,M[1][2]/z,M[2][0]/z,M[2][1]/z]};
  return{pts,H:flat(H),Hb:flat(Hb),k1,width:W,height:Hh,rms:fit.rms,errors:fit.errors,dropped:fit.dropped,used:fit.used,worst:fit.worst,method:'camera_tablet-19pt-LM'};
 }
 function seg(it,p){if(!it.cal)return'';const q=calMap(it.cal,p),r=Math.hypot(q[0],q[1])*170,a=(Math.atan2(q[0],-q[1])*180/Math.PI+369)%360,n=SECT[(a/18)|0];
@@ -943,7 +946,7 @@ function sample(u,m,size,stride,aug){const it=u.it;let T=baseT(it,m,u.d&&u.d.tip
  const x=tf.browser.fromPixels(c);
  let tp=P('tip').concat(ex.tip),hI=null;const pj=aug?+$('persp').value:0;
  if(pj>0){const S=[[0,0],[size,0],[size,size],[0,size]],R=()=>(Math.random()*2-1)*pj*size,D=S.map(([a,b])=>[a+R(),b+R()]),hF=homog(S,D),mp=p=>hp(hF,p[0]*size,p[1]*size).map(v=>v/size);hI=homog(D,S);tp=tp.map(mp)}
- const Hc=it.cal&&it.cal.rms<=.03&&(!aug||Math.random()>.12)?it.cal:null,e=exCh(Hc,size,(a,b)=>{let X=a*size,Y=b*size;if(hI)[X,Y]=hp(hI,X,Y);return inv(T,[X/size,Y/size])});
+ const Hc=it.cal&&it.cal.rms<=3&&(!aug||Math.random()>.12)?it.cal:null,e=exCh(Hc,size,(a,b)=>{let X=a*size,Y=b*size;if(hI)[X,Y]=hp(hI,X,Y);return inv(T,[X/size,Y/size])});
  return{x,g,o,hI,e,n:aug,h:heat(tp,size/stride)}}
 function paste(c,size,ex){const q=pool[Math.random()*pool.length|0],it=q.it,W=it.img.naturalWidth,H=it.img.naturalHeight,t=q.d.tip,
  side=.18*Math.max(W,H)*1.2,mx=t.x*W,my=t.y*H,
@@ -1220,7 +1223,7 @@ function applyAnn(list){
      pts=pts.map(p=>{const q=Homography.distort({x:p.x*W,y:p.y*Hh},k1,W/2,Hh/2,W);return{x:q.x/W,y:q.y/Hh}});
     }
     it.cal=fitCal(pts,W,Hh);
-    if(!Number.isFinite(it.cal.rms)||it.cal.rms>.03){it.calWarning=`Hoher Kalibrierfehler (${it.cal.rms.toFixed(3)})`;it.cal=null;log(`⚠️ ${it.name}: ${it.calWarning} – Board-Kanäle deaktiviert, bitte neu kalibrieren.`)}else it.calWarning=''
+    if(!Number.isFinite(it.cal.rms)||it.cal.rms>3){it.calWarning=`Hoher Kalibrierfehler (${(it.cal.rms*170/91).toFixed(2)} mm)`;it.cal=null;log(`⚠️ ${it.name}: ${it.calWarning} – Board-Kanäle deaktiviert, bitte neu kalibrieren.`)}else it.calWarning=''
    }catch(err){it.cal=null;it.calWarning='Kalibrierung ungültig';log(`Kalibrierung für ${it.name} übersprungen: ${err.message}`)}
   }
   it._annApplied=true;n++;
@@ -1234,7 +1237,7 @@ function auditDataset(){
  ds.forEach(it=>{const darts=done(it);if(!it.rev||it.auto)unlabelled++;
   if(darts.length>MAXD){badAnn++;issues.push(`${it.name}: mehr als ${MAXD} Darts`)}
   darts.forEach((d,i)=>{const tx=d.tip.x*it.img.naturalWidth,ty=d.tip.y*it.img.naturalHeight;if(tx<2||ty<2||tx>it.img.naturalWidth-2||ty>it.img.naturalHeight-2){odd++;issues.push(`${it.name}: Dart ${i+1} Spitze liegt am Bildrand (${tx.toFixed(0)}, ${ty.toFixed(0)} px)`)} });
-  if(it.calWarning){badCal++;issues.push(`${it.name}: ${it.calWarning}`)}else if(it.cal&&it.cal.rms>.03){badCal++;issues.push(`${it.name}: Kalibrierfehler ${it.cal.rms.toFixed(3)}`)}else if(it.cal)good++;
+  if(it.calWarning){badCal++;issues.push(`${it.name}: ${it.calWarning}`)}else if(it.cal&&it.cal.rms>3){badCal++;issues.push(`${it.name}: Kalibrierfehler ${(it.cal.rms*170/91).toFixed(2)} mm`)}else if(it.cal)good++;
   if(it.rev&&!it.auto&&darts.length){if(it.split==='val')val++;else train++}
  });
  log(`DATEN-CHECK: ${ds.length} Bilder · ${train} bestätigte TRAIN · ${val} bestätigte TEST · ${unlabelled} ungeprüft/ohne bestätigte Darts · ${odd} auffällige Spitzen (Bildrand) · ${badCal} schlechte Kalibrierungen · ${good} brauchbare Kalibrierungen.`);
