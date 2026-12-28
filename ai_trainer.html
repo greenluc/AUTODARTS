@@ -112,9 +112,9 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <input type="file" id="i-zip" accept=".zip" hidden><input type="file" id="i-imgs" accept="image/*" multiple hidden><input type="file" id="i-json" accept=".json" hidden></div>
 <div class="card"><h2>🖼️ Galerie &amp; Übersicht</h2>
 <div class="ov"><div><div class="st"><div>TRAIN<b id="n-tr">0</b></div><div>TEST<b id="n-va">0</b></div><div>Darts<b id="n-d">0</b></div><div>kalibriert<b id="n-c">0</b></div></div>
-<p class="sm" id="light" style="margin-top:6px"></p><p class="sm" id="caminfo" style="margin-top:2px"></p><p class="sm">TEST-Bilder werden <b>nie</b> trainiert, nur bewertet. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Hell/Mittel/Dunkel wird gleichmäßig auf TRAIN und TEST verteilt. Die drei Kamerabilder einer Aufnahme werden als Gruppe gezeigt, bleiben aber einzeln annotierbar und behalten jeweils ihre eigene Kalibrierung.</p></div>
+<p class="sm" id="light" style="margin-top:6px"></p><p class="sm" id="caminfo" style="margin-top:2px"></p><p class="sm">TEST-Bilder werden nur bewertet; der Button verteilt alle Bilder auf TRAIN und ungefähr 7,5 % TEST. Ähnliche oder doppelte Bilder werden nicht entfernt. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Die drei Kamerabilder einer Aufnahme bleiben in der Galerie gruppiert, einzeln annotierbar und behalten jeweils ihre eigene Kalibrierung.</p></div>
 <div style="flex:0 0 150px"><canvas id="cov" width="150" height="150"></canvas><p class="sm">Abdeckung: <span style="color:#00ff88">TRAIN</span> <span style="color:#ffd43b">TEST</span></p></div></div>
-<div class="row"><select id="flt" style="width:auto"><option value="all">Alle Bilder</option><option value="unrev">Ungeprüft</option><option value="train">Nur TRAIN</option><option value="val">Nur TEST</option><option value="none">Ohne Annotation</option><option value="auto">Nur Vorschläge (⚙)</option><option value="0">Licht: dunkel</option><option value="1">Licht: mittel</option><option value="2">Licht: hell</option><option value="cam1">📷 Kamera 1</option><option value="cam2">📷 Kamera 2</option><option value="cam3">📷 Kamera 3</option><option value="cam0">Kamera unbekannt</option></select><button class="btn" id="b-split">🔀 Neu aufteilen (Aufnahmegruppen)</button></div>
+<div class="row"><select id="flt" style="width:auto"><option value="all">Alle Bilder</option><option value="unrev">Ungeprüft</option><option value="train">Nur TRAIN</option><option value="val">Nur TEST</option><option value="none">Ohne Annotation</option><option value="auto">Nur Vorschläge (⚙)</option><option value="0">Licht: dunkel</option><option value="1">Licht: mittel</option><option value="2">Licht: hell</option><option value="cam1">📷 Kamera 1</option><option value="cam2">📷 Kamera 2</option><option value="cam3">📷 Kamera 3</option><option value="cam0">Kamera unbekannt</option></select><button class="btn" id="b-split">🔀 Neu aufteilen · ca. 7,5 % TEST</button></div>
 <p class="sm" id="group-count"></p><div class="group-gal" id="groupgal"></div><h2>Einzelbilder – direkt anwählbar</h2>
 <div class="gal" id="gal"></div></div>
 </section>
@@ -141,7 +141,7 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 </div></div></section>
 
 <section class="scr" id="s-train"><div class="card">
-<h2>🧠 Modell trainieren</h2>
+<h2>?? Modell trainieren</h2>
 <p class="sm">TIP-ONLY: Ein Ganzbild-Modell erkennt bis zu drei <b>Spitzen</b> gleichzeitig – mit Perspektiv-, Dreh- und Licht-Augmentation. Es erzeugt <b>eine Heatmap nur für die Spitzen</b> (kein Flight mehr). Jeder Peak = ein Dart. Das macht das Training einfacher und robuster (keine Flight-Verwechslungen, keine Punkte außerhalb des Bildes).</p>
 <details><summary><b>Wie das Modell arbeitet &amp; was der Fehler bedeutet</b></summary><p class="sm">Pro Trainingsbild vergleicht das Modell seine eine Heatmap nur für die Spitzen mit den von dir geprüften Markierungen. Der <b>Loss</b> ist ein Focal-Heatmap-Loss: echte Spitzen werden stärker gewichtet als leere Hintergrundpixel. Niedriger ist besser, aber allein kein Genauigkeitsmaß. Train-Loss misst bekannte Trainingsbilder; Validierungs-Loss misst zurückgehaltene Bilder und zeigt, ob das Modell auf neue Aufnahmen überträgt. Das Training speichert das beste Validierungsmodell und stoppt bei ausbleibender Verbesserung (Early Stopping). Die eigentliche Treffergenauigkeit in Pixeln, Trefferquote und Fehlalarme werden separat im Reiter „Bewerten“ gemessen.</p><p class="sm">Ablauf: Du annotierst → lässt KI-Vorschläge anzeigen → korrigierst die Spitze → klickst „Geprüft“ → nur diese bestätigten Markierungen fließen ins Training ein. KI-Vorschläge allein werden nicht automatisch als Wahrheit übernommen. So entsteht ein kontrollierter Feedback-Kreislauf.</p></details>
 <p class="sm" id="desc"></p>
@@ -1175,16 +1175,8 @@ $('b-chk').onclick=()=>{const it=ds[cur];if(it){it.auto=false;it.rev=true;it.pre
 
 /* ---------- Datensatz laden / speichern ---------- */
 
-function imageSignature(img){
- const c=document.createElement('canvas');c.width=24;c.height=24;
- const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,24,24);
- const d=x.getImageData(0,0,24,24).data,a=new Uint8Array(24*24);
- for(let i=0;i<a.length;i++)a[i]=Math.round(.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2]);
- return a;
-}
-function signatureDistance(a,b){if(!a||!b||a.length!==b.length)return 255;let z=0;for(let i=0;i<a.length;i++)z+=Math.abs(a[i]-b[i]);return z/a.length}
 function cleanDataset(){
- let dup=0,bad=0;
+ let bad=0;
  for(let i=ds.length-1;i>=0;i--){
   const it=ds[i];
   for(let j=0;j<it.darts.length;j++){
@@ -1192,19 +1184,14 @@ function cleanDataset(){
    if(!d||!valid(d.tip)){it.darts.splice(j--,1);bad++}else d.flight=undefined;
   }
   if(it.darts.length>MAXD){bad+=it.darts.length-MAXD;it.darts=it.darts.slice(0,MAXD)}
-  if(it.sig){
-   const prior=ds.slice(0,i).find(q=>q.key===it.key&&q.sig&&signatureDistance(it.sig,q.sig)<2.2);
-   if(prior){ds.splice(i,1);dup++}
-  }
  }
  if(cur>=ds.length)cur=ds.length-1;
- log(`Datenbereinigung: ${dup} nahezu identische Duplikate entfernt, ${bad} ungültige Dart-Annotation(en) entfernt. ${ds.length} Bilder bleiben.`);
- updateUI();return {dup,bad};
+ log(`Datenprüfung: 0 Bilder entfernt; ${bad} ungültige Dart-Annotation(en) bereinigt. Alle ${ds.length} Bilder bleiben erhalten.`);
+ updateUI();return {dup:0,bad};
 }
-async function addImg(url,name,split,options={}){const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url}),t=document.createElement('canvas');t.width=160;t.height=Math.round(160*img.naturalHeight/img.naturalWidth);t.getContext('2d').drawImage(img,0,0,t.width,t.height);
- const sig=imageSignature(img),key=img.naturalWidth+'x'+img.naturalHeight;
- if(!options.allowSimilar&&ds.some(d=>d.key===key&&d.sig&&signatureDistance(sig,d.sig)<2.2)){log(`Duplikat übersprungen: ${name}`);return false}
- const g=grayOf(img);let s=0,q=0;for(const v of g.g){s+=v;q+=v*v}const mu=s/g.g.length;ds.push({name,url,img,sig,th:t.toDataURL('image/jpeg',.7),g,mu,sd:Math.sqrt(q/g.g.length-mu*mu),key,split,lc:1,darts:[],preds:[],cal:null,auto:false,rev:false});return true}
+async function addImg(url,name,split){const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url}),t=document.createElement('canvas');t.width=160;t.height=Math.round(160*img.naturalHeight/img.naturalWidth);t.getContext('2d').drawImage(img,0,0,t.width,t.height);
+ const key=img.naturalWidth+'x'+img.naturalHeight;
+ const g=grayOf(img);let s=0,q=0;for(const v of g.g){s+=v;q+=v*v}const mu=s/g.g.length;ds.push({name,url,img,th:t.toDataURL('image/jpeg',.7),g,mu,sd:Math.sqrt(q/g.g.length-mu*mu),key,split,lc:1,darts:[],preds:[],cal:null,auto:false,rev:false});return true}
 function annList(){
  return ds.filter(d=>d.rev||d.auto||done(d).length||d.cal).map(d=>({
   path:d.archivePath||`images/${d.split==='val'?'val':'train'}/${d.name}`,
@@ -1279,7 +1266,7 @@ $('i-zip').onchange=async e=>{
    if(!/\.(jpe?g|png|webp|bmp)$/i.test(p))continue;
    const archivePath=p.replace(/\\/g,'/');
    if(ds.some(d=>d.archivePath===archivePath)){existing++;continue}
-   const blob=await E.async('blob'),added=await addImg(URL.createObjectURL(blob),p.split('/').pop(),/(^|\/)(val|test)(\/|$)/i.test(p)?'val':'train',{allowSimilar:true});
+   const blob=await E.async('blob'),added=await addImg(URL.createObjectURL(blob),p.split('/').pop(),/(^|\/)(val|test)(\/|$)/i.test(p)?'val':'train');
    if(added){
     const it=ds[ds.length-1];it.archivePath=archivePath;it.sourceType=blob.type||'image/jpeg';{const c=camOf(it);if(c)it.camera='Kamera '+c}n++;
    }
@@ -1297,7 +1284,7 @@ $('i-zip').onchange=async e=>{
   updateUI();
  }catch(err){log('ZIP-Fehler: '+err.message)}
 };
-$('i-imgs').onchange=async e=>{const f=[...e.target.files];e.target.value='';let added=0;for(const x of f)if(await addImg(URL.createObjectURL(x),x.name,ds.length%5==4?'val':'train'))added++;if(cur<0&&ds.length)cur=0;log(`${added}/${f.length} Bilder geladen; Duplikate übersprungen (Gesamt ${ds.length}).`);updateUI()};
+$('i-imgs').onchange=async e=>{const f=[...e.target.files];e.target.value='';let added=0;for(const x of f)if(await addImg(URL.createObjectURL(x),x.name,'train'))added++;if(cur<0&&ds.length)cur=0;log(`${added}/${f.length} Bilder geladen; keine Duplikate/ähnlichen Bilder übersprungen (Gesamt ${ds.length}).`);updateUI()};
 $('i-json').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';try{const a=applyAnn(JSON.parse(await f.text()));log(`${a.count} Annotationseinträge übernommen${a.missing?`, ${a.missing} ohne passendes Bild`:''}.`);updateUI()}catch(err){log('JSON-Fehler: '+err.message)}};
 $('b-ejson').onclick=()=>{dl(new Blob([JSON.stringify(annList(),null,2)],{type:'application/json'}),'annotations.json')};
 $('b-ezip').onclick=async()=>{
@@ -1328,43 +1315,18 @@ const path=`images/${it.split==='val'?'val':'train'}/${camDir}${String(manifest.
   log(`ZIP exportiert: ${manifest.length} Bilder mit passgenauen Annotationen.`);
  }catch(err){log('ZIP-Exportfehler: '+err.message)}
 };
-function captureGroups(items, threshold=4.0){
- // Nahezu gleiche Aufnahmen derselben Bildgröße UND gleiche Dateigruppe (gXXXX = alle 3 Kameras einer Aufnahme)
- // bleiben immer im selben Split – so gibt es kein Cross-Kamera-Leakage.
- const groups=[],seen=new Set();
- for(let i=0;i<items.length;i++){
-  if(seen.has(i))continue;
-  const stack=[i],g=[];seen.add(i);
-  while(stack.length){
-   const k=stack.pop(),it=items[k];g.push(it);
-   for(let j=0;j<items.length;j++){
-    if(seen.has(j))continue;
-    const sameFileGroup=captureGroupOf(it)&&captureGroupOf(it)===captureGroupOf(items[j]);
-    const sameSizedNearDuplicate=items[j].key===it.key&&signatureDistance(it.sig,items[j].sig)<=threshold;
-    if(sameFileGroup||sameSizedNearDuplicate){seen.add(j);stack.push(j)}
-   }
-  }
-  groups.push(g);
- }
- return groups;
-}
-function splitByCaptureGroups(){
- // Beim Aufteilen niemals cleanDataset() aufrufen: ähnliche, aber eigenständige
- // Bilder gehören weiterhin zum Datensatz und müssen alle einen Split erhalten.
+function splitAllImages(){
  lightClasses();
- const groups=captureGroups(ds,3.2),by=[0,1,2].map(()=>[]);
- groups.forEach(g=>by[Math.round(g.reduce((s,d)=>s+d.lc,0)/g.length)].push(g));
- let testGroups=0,assigned=0,trainImages=0,testImages=0;
- by.forEach(arr=>{
-  arr.sort((a,b)=>a.reduce((s,d)=>s+d.mu,0)/a.length-b.reduce((s,d)=>s+d.mu,0)/b.length);
-  const nTest=arr.length>=2?Math.max(1,Math.round(arr.length*.2)):0;
-  const chosen=new Set();for(let j=0;j<nTest;j++)chosen.add(Math.min(arr.length-1,Math.floor((j+.5)*arr.length/nTest)));
-  arr.forEach((g,i)=>{const isTest=chosen.has(i);g.forEach(d=>{d.split=isTest?'val':'train';assigned++;if(isTest)testImages++;else trainImages++});if(isTest)testGroups++});
- });
- log(`Leakage-sicherer Split: ${assigned}/${ds.length} Bilder behalten und neu zugeordnet (${trainImages} TRAIN, ${testImages} TEST) in ${groups.length} Aufnahmegruppen; ${testGroups} Gruppen im TEST. Kein Bild wurde durch „Neu aufteilen“ entfernt.`);
+ const wanted=ds.length>1?Math.min(ds.length-1,Math.round(ds.length*.075)):0;
+ const rank=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
+ const testSet=new Set(ds.map((d,i)=>({d,i,k:rank((d.archivePath||d.name)+'#'+i)})).sort((a,b)=>a.k-b.k||a.i-b.i).slice(0,wanted).map(x=>x.d));
+ let trainImages=0,testImages=0;
+ ds.forEach(d=>{d.split=testSet.has(d)?'val':'train';if(d.split==='val')testImages++;else trainImages++});
+ const pct=ds.length?100*testImages/ds.length:0;
+ log(`Split abgeschlossen: alle ${ds.length} Bilder behalten und zugeordnet · ${trainImages} TRAIN · ${testImages} TEST (${pct.toFixed(1)} %, Ziel 7,5 %). Ähnliche/identische Bilder wurden nicht entfernt.`);
  updateUI();
 }
-$('b-split').onclick=splitByCaptureGroups;
+$('b-split').onclick=splitAllImages;
 function lightClasses(){const n=ds.length,s=ds.map(d=>d.mu).sort((a,b)=>a-b),t1=s[Math.floor(n/3)],t2=s[Math.floor(2*n/3)];ds.forEach(d=>{d.lc=n<3?1:d.mu<t1?0:d.mu<t2?1:2})}
 
 /* ---------- Annotation UI ---------- */
