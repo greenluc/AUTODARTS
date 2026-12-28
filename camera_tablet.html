@@ -644,6 +644,8 @@
             touch-action: manipulation;
         }
         .btn-action:hover { background: rgba(255, 255, 255, 0.15); border-color: rgba(255, 255, 255, 0.2); }
+        #ds-finish[hidden] { display: none !important; }
+        #ds-finish:disabled { opacity: .55; cursor: not-allowed; }
         .btn-danger { background: rgba(255, 71, 87, 0.15); color: var(--danger); border: 1px solid rgba(255, 71, 87, 0.3); }
         .btn-danger:hover { background: rgba(255, 71, 87, 0.25); border-color: rgba(255, 71, 87, 0.5); }
 
@@ -1165,12 +1167,13 @@
         <section class="screen-panel" id="dataset-screen">
           <div class="page narrow">
             <div class="panel">
-              <div class="panel-head"><h3>Trainingsbilder</h3><p>Nach jeder Aufnahme wird genau <b>ein Screenshot</b> gespeichert – von einer <b>zufällig gewählten</b> Kamera (mal Kamera 1, mal 2, mal 3) – mit den bereits erkannten Spitzen-Markierungen direkt im Bild. Dazu kommen Metadaten und Labels nur für die Spitze (Tip-only, Klasse 0) für den KI-Trainer.</p></div>
+              <div class="panel-head"><h3>Trainingsbilder</h3><p>Pro Aufnahme werden drei Bilder gespeichert: je eines von Kamera 1, 2 und 3, mit den erkannten Spitzen und der jeweiligen Kalibrierung. Bei 3/3 Darts startet die Aufnahme automatisch; bei weniger erkannten Darts kannst du sie unten manuell beenden.</p></div>
               <div class="ds-hero"><span class="ds-badge" id="ds-count-main">0 Bilder im Datensatz</span><span class="ds-flash" id="ds-flash" aria-live="polite"></span></div>
               <div class="opt-row">
                 <label class="cam-toggle-label"><input type="checkbox" id="ds-auto" checked><span>Auto-Speichern nach 3 Darts</span></label>
-                <span class="opt-note">Speichert nach jeder vollständigen Aufnahme automatisch genau einen Screenshot einer zufällig gewählten Kamera (mal Kamera 1, mal 2, mal 3) mit den erkannten Annotationen – nicht mehr drei Bilder.</span>
+                <span class="opt-note">Bei 3/3 erkannten Darts werden alle drei Kameras aufgenommen. Bei 1–2 erkannten Darts erscheint ein manueller Abschlussbutton; er speichert alle drei Kamerabilder mit den vorhandenen Annotationen, die du im Trainer ergänzen kannst.</span>
               </div>
+              <div class="action-row" style="margin:0 0 12px"><button class="btn-action btn-primary" id="ds-finish" type="button" hidden>Aufnahme beenden – 3 Kamerabilder sichern</button></div>
               <div class="action-row">
                 <button class="btn-action btn-primary" id="ds-export-main" type="button">ZIP laden</button>
                 <button class="btn-action btn-danger" id="ds-clear" type="button">Datensatz leeren</button>
@@ -3746,6 +3749,7 @@ const Dataset = {
   open() { return new Promise((ok, fail) => { const r = indexedDB.open('autodarts-dataset', 1); r.onupgradeneeded = () => r.result.createObjectStore('frames', { keyPath: 'id', autoIncrement: true }); r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); }); },
   async tx(mode, fn) { const db = await this.open(); return new Promise((ok, fail) => { const t = db.transaction('frames', mode), req = fn(t.objectStore('frames')); t.oncomplete = () => { db.close(); ok(req.result); }; t.onerror = () => fail(t.error); }); },
   add(blob, meta) { return this.tx('readwrite', st => st.add({ blob, t: Date.now(), meta: meta || null })); },
+  addMany(frames) { return this.tx('readwrite', st => { let req; frames.forEach(f => { req = st.add({ blob: f.blob, t: Date.now(), meta: f.meta || null }); }); return req; }); },
   count() { return this.tx('readonly', st => st.count()); },
   all() { return this.tx('readonly', st => st.getAll()); },
   clear() { return this.tx('readwrite', st => st.clear()); },
@@ -3794,13 +3798,22 @@ const Dataset = {
       files.push({name:`datasets/darts/labels/${split}/${nm.replace('.jpg','.txt')}`,data:enc.encode(lines.join('\n')+(lines.length?'\n':''))});
       files.push({name:`datasets/darts/meta/${nm.replace('.jpg','.json')}`,data:enc.encode(JSON.stringify(m,null,1))});
       const cal=m.cal||null;
-      annotations.push({path:imgPath,name:nm,split,auto:true,rev:false,darts,captureGroup:m.groupId!=null?('g'+String(m.groupId).padStart(4,'0')):null,screenshot:!!m.screenshot,cal,calibration:m.calibration||null,meta:{camera:m.camera||'unknown',confidence:m.darts?.map(d=>d.conf??null),unsure:m.darts?.some(d=>d.unsure)||false}});
+      annotations.push({path:imgPath,name:nm,split,auto:true,rev:false,darts,captureGroup:m.captureGroup||(m.groupId!=null?('g'+String(m.groupId).padStart(4,'0')):null),screenshot:!!m.screenshot,cal,calibration:m.calibration||null,meta:{camera:m.camera||'unknown',confidence:m.darts?.map(d=>d.conf??null),unsure:m.darts?.some(d=>d.unsure)||false}});
       if(cal?.pts?.length===19) calibrations.push({path:imgPath,camera:m.camera||'unknown',captureGroup:m.groupId??null,width:m.w||null,height:m.h||null,cal,calibration:m.calibration||null});
     }
     files.push({name:'annotations.json',data:enc.encode(JSON.stringify({format:'dart-ai-annotations',version:2,annotations},null,2))});
     files.push({name:'calibration.json',data:enc.encode(JSON.stringify({format:'dart-ai-calibration',version:1,calibrations},null,2))});
     files.push({ name: 'datasets/darts/data.yaml', data: enc.encode('path: .\ntrain: images/train\nval: images/val\nnames:\n  0: dart_tip\n') });
-    files.push({name:'README-AI-TRAINER.txt',data:enc.encode('Dartly Kamera-Datensatz (ab 1.12: EIN Screenshot pro Aufnahme)\n\nEnthält Bilder, YOLO-Labels, Metadaten, annotations.json und calibration.json für den Dart-KI-Trainer.\n19 normalisierte Kalibrierpunkte stehen in annotations[].cal und zusätzlich in calibration.json.\nKlasse: 0 = dart_tip (nur die Spitze / Einschlagpunkt, festes Quadrat von ca. 16 mm). Kein Flight mehr.\nJe Aufnahme wird genau EIN Screenshot gespeichert (zufällig gewählte Kamera: mal Kamera 1, mal 2, mal 3), mit den bereits erkannten Spitzen-Markierungen direkt im Bild eingezeichnet. Die Annotationen stehen zusätzlich in meta/*.json (tipPx, tipBox) und in annotations.json (darts[].tip, normalisiert) sowie die 19 Kalibrierpunkte (cal.pts) für die Board-Spinne im Trainer.\nDie Labels stammen aus der Triangulation und werden in die zufällig gewählte Kamera zurückprojiziert; in meta/*.json stehen je Dart Score, Koordinate in mm, genutzte Kameras, Methode, Streuung, Steckwinkel sowie Kalibrierung und Kameraposition.\nDie Aufnahmegruppen bleiben gemeinsam in TRAIN oder VAL.\nAlle automatisch erfassten Dart-Markierungen sind zunächst ungeprüft (auto=true, rev=false). Im Trainer kontrollieren/korrigieren und mit \u201eGeprüft\u201c bestätigen, bevor sie trainiert werden.\nFür verschiedene Kameraperspektiven und Dartboards genügend unabhängige Sessions in TRAIN und VAL sammeln.\n')});
+    const readmeText = `Dartly Kamera-Datensatz (drei Kamera-Screenshots pro Aufnahme)
+
+Enthält Bilder, YOLO-Labels, Metadaten, annotations.json und calibration.json für den Dart-KI-Trainer.
+19 normalisierte Kalibrierpunkte stehen für jedes Kamerabild in annotations[].cal und zusätzlich in calibration.json.
+Klasse: 0 = dart_tip (nur Spitze/Einschlagpunkt). Kein Flight mehr.
+Bei 3/3 erkannten Darts speichert die Automatik drei Bilder (Kamera 1, 2 und 3) mit allen drei zurückprojizierten Spitzen und der jeweiligen Kalibrierung. Bei 1 oder 2 erkannten Darts kann „Aufnahme beenden“ ebenfalls drei Kamerabilder als zusammengehörige Gruppe speichern; diese enthalten die verfügbaren Annotationen und lassen sich im Trainer ergänzen.
+Alle Bilder einer Aufnahme teilen dieselbe captureGroup und bleiben beim TRAIN/TEST-Split zusammen.
+Automatische Markierungen sind zunächst ungeprüft (auto=true, rev=false). Im Trainer je Bild kontrollieren/korrigieren und mit „Geprüft“ bestätigen, bevor sie trainiert werden.
+`;
+    files.push({name:'README-AI-TRAINER.txt',data:enc.encode(readmeText)});
     return this.zip(files);
   }
 };
@@ -5231,11 +5244,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       if(row)correctThrow(row);
     }));
 
-    // ── Datensatz: Nach 3 erkannten Darts wird der Kamerabild-Frame samt Labels automatisch gespeichert ──
-    const dsAuto = $('ds-auto'), dsFlash = $('ds-flash'); let dsFlashTimer = null;
+    // ── Datensatz: drei Kamera-Frames je Aufnahme; Teilaufnahme bei 1–2 Treffern manuell abschließbar ──
+    const dsAuto = $('ds-auto'), dsFlash = $('ds-flash'), dsFinishBtn = $('ds-finish'); let dsFlashTimer = null;
     try { dsAuto.checked = localStorage.getItem('dartly_ds_auto') !== '0'; } catch (_) {}
     bindEvent('ds-auto', 'change', () => { try { localStorage.setItem('dartly_ds_auto', dsAuto.checked ? '1' : '0'); } catch (_) {} });
-    function dsMsg(text, bad) { dsFlash.textContent = text; dsFlash.className = 'ds-flash' + (bad ? ' bad' : ''); clearTimeout(dsFlashTimer); dsFlashTimer = setTimeout(() => { dsFlash.textContent = ''; }, 4000); }
+    function dsMsg(text, bad, duration = 4000) { dsFlash.textContent = text; dsFlash.className = 'ds-flash' + (bad ? ' bad' : ''); clearTimeout(dsFlashTimer); dsFlashTimer = setTimeout(() => { dsFlash.textContent = ''; }, duration); }
     async function captureDataset(slot, engine, darts) {
       if (!dsAuto.checked || engine.isScreenshotMode || !darts || !darts.length) return;
       const now0 = Date.now(); if (now0 - (slot._dsLast || 0) < 4000) return; slot._dsLast = now0;
@@ -5267,12 +5280,39 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // ── Datensatz bei Triangulation: je Aufnahme ein getrenntes Bild JEDER aktiven Kamera, mit Metadaten und Labels für die Objekterkennung ──
     // Die Labels kommen aus der Triangulation und werden in jede Kamera zurückprojiziert (auch wenn diese Kamera den Dart selbst nicht gefunden hat).
-    const dsDone = new Set(); let dsGroupSeq = 0, dsGroupTimer = null;
-    function dsScheduleGroup() {
-      if (!dsAuto.checked || !triActive()) return;
-      const key = tri.turnLog.map(d => d.id).join('-'); if (!key || dsDone.has(key)) return;
-      clearTimeout(dsGroupTimer); dsGroupTimer = setTimeout(() => captureGroup(key), 1800);   // Zittern abklingen lassen und auf die verfeinerte Triangulation (späte Kamera) warten
+    const dsDone = new Set(); let dsGroupSeq = 0, dsGroupAttempt = 0, dsPendingKey = null;
+    const dsGroupReady = Dataset.all().then(rows => { dsGroupSeq = rows.reduce((m, r) => Math.max(m, +(r.meta?.groupId || 0)), 0); }).catch(() => {});
+    function updateDsFinishButton() {
+      if (!dsFinishBtn) return;
+      const n = tri.turnLog.length, key = n ? tri.turnLog.map(d => d.id).join('-') : '';
+      const partial = n > 0 && n < 3 && !dsDone.has(key);
+      dsFinishBtn.hidden = !partial;
+      if (!partial) return;
+      dsFinishBtn.textContent = `Aufnahme beenden (${n}/3) – 3 Kamerabilder sichern`;
+      const ready = activeSlots().filter(s => s.engine && s.engine.H && !s.engine.isScreenshotMode && s.engine.video && s.engine.video.readyState >= 2).length === 3;
+      dsFinishBtn.disabled = !!dsPendingKey || !ready;
+      dsFinishBtn.title = ready ? 'Darts bis zur Erfolgsmeldung stecken lassen; danach können sie herausgenommen werden.' : 'Drei aktive, kalibrierte Kameras mit Livebild werden benötigt.';
     }
+    function cancelDsGroup(message) {
+      if (!dsPendingKey) return;
+      dsPendingKey = null; dsGroupAttempt++; updateDsFinishButton();
+      if (message) dsMsg(message, true);
+    }
+    function dsScheduleGroup(manual = false) {
+      if (!manual && !dsAuto.checked) return;
+      if (activeSlots().length !== 3) { if (manual) dsMsg('Aufnahme nicht gestartet: drei aktive Kameras werden benötigt.', true); return; }
+      const turn = tri.turnLog.slice();
+      if (manual ? !(turn.length >= 1 && turn.length < 3) : turn.length !== 3) return;
+      if (turn.some(d => !Number.isFinite(d.x) || !Number.isFinite(d.y))) return;
+      const key = turn.map(d => d.id).join('-'); if (!key || dsDone.has(key)) return;
+      if (dsPendingKey === key) return;
+      if (dsPendingKey) cancelDsGroup('Vorige Datensatzaufnahme wegen neuer Dart-Erkennung abgebrochen.');
+      dsPendingKey = key; const attempt = ++dsGroupAttempt; updateDsFinishButton();
+      const label = manual ? `${turn.length}/3 erkannt – manuell beendet` : '3/3 Darts erkannt';
+      dsMsg(`${label}. Bildruheprüfung läuft; Darts bitte bis zur Erfolgsmeldung stecken lassen.`, false, 18000);
+      void captureGroup(key, attempt, turn.length, manual);
+    }
+    bindEvent('ds-finish', 'click', () => dsScheduleGroup(true));
     // Board-Punkt (Einheiten, Höhe Z in Einheiten) → Pixel im gespeicherten Bild (inkl. Linsenverzerrung)
     function dsProject(engine, w, X, Y, Z) {
       const v = engine.video, pose = engine.getPose(v.videoWidth, v.videoHeight); if (!pose) return null;
@@ -5316,43 +5356,68 @@ document.addEventListener('DOMContentLoaded', async () => {
         triangulation: true, dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null, turn: turnInfo, ann,
         darts: own.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd), board: d.board ? { x: +d.board.x.toFixed(2), y: +d.board.y.toFixed(2) } : null, tiltDeg: d.tiltDeg != null ? +d.tiltDeg.toFixed(1) : null })) };
     }
-    async function captureGroup(key) {
-      if (dsDone.has(key)) return;
-      const turn = tri.turnLog.slice(); if (!turn.length || turn.map(d => d.id).join('-') !== key) return;   // Board wurde inzwischen geleert
-      dsDone.add(key);
-      const gid = ++dsGroupSeq, stamp = Date.now();
-      // GENAU EIN Screenshot pro Aufnahme – Kamera wird ZUFÄLLIG gewählt (mal 1, mal 2, mal 3),
-      // damit alle Perspektiven gleichmäßig in den Datensatz kommen.
-      // Die Triangulation nutzt intern weiterhin alle Kameras – gespeichert wird nur dieser eine Screenshot,
-      // mit den bereits erkannten Annotationen (Spitzen-Marker) direkt im Bild.
-      const eligible = activeSlots().filter(s => s.engine && !s.engine.isScreenshotMode && s.engine.H && s.engine.camSize && s.engine.video && s.engine.video.videoWidth && s.engine.video.readyState >= 2);
-      const slot = eligible.length ? eligible[Math.floor(Math.random() * eligible.length)] : null;
-      if (!slot) { dsMsg('Kein Kamerabild für Screenshot', true); return; }
-      const engine = slot.engine, v = engine.video;
+    function dsSmallFrame(slot) {
+      const v = slot.engine?.video; if (!v || v.readyState < 2 || !v.videoWidth) return null;
+      const cv = slot._dsMotionCanvas || (slot._dsMotionCanvas = document.createElement('canvas')); cv.width = 40; cv.height = 24;
+      const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(v, 0, 0, 40, 24); return c.getImageData(0, 0, 40, 24).data;
+    }
+    function dsFrameDelta(a, b) {
+      let sum = 0, n = 0; for (let i = 0; i < a.length; i += 4) { sum += Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]); n += 3; }
+      return n ? sum / n : 255;
+    }
+    async function dsWaitStable(cameras, key, attempt, expectedCount) {
+      let prev = null, stable = 0; const start = Date.now();
+      while (Date.now() - start < 16000) {
+        if (attempt !== dsGroupAttempt || dsPendingKey !== key || tri.turnLog.length !== expectedCount || tri.turnLog.map(d => d.id).join('-') !== key) return false;
+        let now;
+        try { now = cameras.map(dsSmallFrame); } catch (_) { now = null; }
+        if (!now || now.some(x => !x)) stable = 0;
+        else if (prev && now.every((x, i) => dsFrameDelta(x, prev[i]) < 8)) stable++;
+        else stable = 0;
+        if (stable >= 4) return true;
+        prev = now; await new Promise(r => setTimeout(r, 200));
+      }
+      return false;
+    }
+    async function captureGroup(key, attempt, expectedCount = 3, manual = false) {
+      if (dsDone.has(key) || attempt !== dsGroupAttempt || dsPendingKey !== key) return;
+      await dsGroupReady;
+      const turn = tri.turnLog.slice(); if (turn.length !== expectedCount || (!manual && turn.length !== 3) || (manual && !(turn.length >= 1 && turn.length < 3)) || turn.map(d => d.id).join('-') !== key) { cancelDsGroup('Aufnahme abgebrochen: Erkannte Darts haben sich geändert.'); return; }
+      const cameras = activeSlots().filter(s => s.engine && !s.engine.isScreenshotMode && s.engine.H && s.engine.camSize && s.engine.video && s.engine.video.videoWidth && s.engine.video.readyState >= 2);
+      if (cameras.length !== 3) { cancelDsGroup('Kein Datensatzbild gespeichert: Es werden drei aktive, kalibrierte Kameras benötigt.'); return; }
+      if (!await dsWaitStable(cameras, key, attempt, expectedCount)) { if (attempt === dsGroupAttempt) cancelDsGroup('Kein Screenshot: Bild blieb nicht ruhig oder ein Dart wurde entfernt. Bitte Aufnahme erneut versuchen.'); return; }
+      const gid = dsGroupSeq + 1, stamp = Date.now(), groupId = 'g' + String(gid).padStart(4, '0'), frames = [];
       try {
-        const sc = Math.min(1, 2560 / v.videoWidth), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc);
-        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-        const cx2 = cv.getContext('2d'); cx2.drawImage(v, 0, 0, w, h);
-        const meta = dsBuildMeta(slot, engine, turn, w, h, gid, stamp);
-        meta.screenshot = true; meta.singlePerTurn = true; meta.camerasInTurn = activeSlots().map(s => s.name);
-        const ann = (meta.ann || []).filter(a => a.tipPx && a.inImage);
-        const rad = Math.max(10, Math.round(Math.min(w, h) * 0.012));
-        cx2.lineWidth = Math.max(2, rad * 0.22); cx2.strokeStyle = '#ff4757';
-        ann.forEach((a, i) => {
-          const x = a.tipPx.x, y = a.tipPx.y;
-          cx2.beginPath(); cx2.arc(x, y, rad, 0, Math.PI * 2); cx2.stroke();
-          cx2.beginPath();
-          cx2.moveTo(x - rad * 1.5, y); cx2.lineTo(x - rad * 0.5, y); cx2.moveTo(x + rad * 0.5, y); cx2.lineTo(x + rad * 1.5, y);
-          cx2.moveTo(x, y - rad * 1.5); cx2.lineTo(x, y - rad * 0.5); cx2.moveTo(x, y + rad * 0.5); cx2.lineTo(x, y + rad * 1.5); cx2.stroke();
-          cx2.font = `700 ${Math.max(14, rad)}px Inter, sans-serif`; cx2.textAlign = 'left'; cx2.textBaseline = 'bottom';
-          const txt = `${i + 1}. ${a.label || ''}${a.points != null ? ' · ' + a.points + ' Pkt' : ''}`;
-          cx2.strokeStyle = 'rgba(0,0,0,.85)'; cx2.lineWidth = Math.max(3, rad * 0.3); cx2.strokeText(txt, x + rad * 1.2, y - rad * 0.8);
-          cx2.fillStyle = '#fff'; cx2.fillText(txt, x + rad * 1.2, y - rad * 0.8); cx2.strokeStyle = '#ff4757';
-        });
-        const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
-        await Dataset.add(blob, meta); await updDs();
-        dsMsg(`✓ Aufnahme ${gid}: 1 Screenshot mit ${ann.length} Annotation(en) gespeichert (${slot.name})`);
-      } catch (e) { console.warn('Datensatz: Screenshot konnte nicht gespeichert werden', e); dsMsg('Screenshot konnte nicht gespeichert werden', true); }
+        for (let ci = 0; ci < cameras.length; ci++) {
+          const slot = cameras[ci], engine = slot.engine, v = engine.video;
+          const sc = Math.min(1, 2560 / v.videoWidth), w = Math.round(v.videoWidth * sc), h = Math.round(v.videoHeight * sc);
+          const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+          const cx2 = cv.getContext('2d'); cx2.drawImage(v, 0, 0, w, h);
+          const meta = dsBuildMeta(slot, engine, turn, w, h, gid, stamp);
+          meta.t = stamp + ci; meta.captureGroup = groupId; meta.groupIndex = ci + 1; meta.groupCount = 3; meta.dartCount = turn.length; meta.captureMode = manual ? 'manual-partial' : 'automatic-complete';
+          meta.screenshot = true; meta.singlePerTurn = false; meta.screenshotsPerTurn = 3; meta.camerasInTurn = cameras.map(s => s.name);
+          const ann = meta.ann || [];
+          if (ann.length !== turn.length || ann.some(a => !a.tipPx || !a.inImage)) throw new Error(`${slot.name}: nicht alle erkannten Spitzen liegen im Bild`);
+          if (!meta.cal || meta.cal.pts?.length !== 19 || !meta.calibration?.H) throw new Error(`${slot.name}: Kalibrierung fehlt oder ist unvollständig`);
+          const rad = Math.max(10, Math.round(Math.min(w, h) * 0.012));
+          cx2.lineWidth = Math.max(2, rad * 0.22); cx2.strokeStyle = '#ff4757';
+          ann.forEach((a, i) => {
+            const x = a.tipPx.x, y = a.tipPx.y;
+            cx2.beginPath(); cx2.arc(x, y, rad, 0, Math.PI * 2); cx2.stroke();
+            cx2.beginPath(); cx2.moveTo(x-rad*1.5,y); cx2.lineTo(x-rad*.5,y); cx2.moveTo(x+rad*.5,y); cx2.lineTo(x+rad*1.5,y);
+            cx2.moveTo(x,y-rad*1.5); cx2.lineTo(x,y-rad*.5); cx2.moveTo(x,y+rad*.5); cx2.lineTo(x,y+rad*1.5); cx2.stroke();
+            cx2.font = `700 ${Math.max(14, rad)}px Inter, sans-serif`; cx2.textAlign = 'left'; cx2.textBaseline = 'bottom';
+            const txt = `${i+1}. ${a.label||''}${a.points!=null?' · '+a.points+' Pkt':''}`;
+            cx2.strokeStyle = 'rgba(0,0,0,.85)'; cx2.lineWidth = Math.max(3, rad*.3); cx2.strokeText(txt,x+rad*1.2,y-rad*.8);
+            cx2.fillStyle = '#fff'; cx2.fillText(txt,x+rad*1.2,y-rad*.8); cx2.strokeStyle = '#ff4757';
+          });
+          const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .92)); if (!blob) throw new Error(`${slot.name}: JPEG-Erzeugung fehlgeschlagen`);
+          frames.push({ blob, meta });
+        }
+        if (attempt !== dsGroupAttempt || dsPendingKey !== key || tri.turnLog.map(d=>d.id).join('-') !== key) throw new Error('Darts wurden vor Abschluss der Aufnahme entfernt');
+        await Dataset.addMany(frames); dsGroupSeq = gid; dsDone.add(key); dsPendingKey = null; await updDs(); updateDsFinishButton();
+        dsMsg(`✓ Aufnahme ${groupId}: 3 Bilder (Kamera 1/2/3), ${turn.length}/3 erkannte Spitzen je Bild und individuelle Kalibrierungen gespeichert.`);
+      } catch (e) { console.warn('Datensatz: Kameragruppe konnte nicht gespeichert werden', e); cancelDsGroup('Aufnahme nicht gespeichert: ' + e.message); }
     }
 
     // ── Kamerasystem: Triangulation über alle aktiven Kameras (gleicher Dart aus mehreren Kameras → ein Treffer) ──
@@ -5369,7 +5434,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       ['tri-pair-limit','tri-pair-value','pairMaxSpreadMm',1,v=>`${v} mm`,4,18]
     ];
     triControls.forEach(([id,out,key,scale,fmt,min,max])=>{const el=$(id),label=$(out);if(!el)return;el.value=String(Math.max(min,Math.min(max,Math.round(tri[key]/scale))));if(label)label.textContent=fmt(el.value);el.addEventListener('input',()=>{tri[key]=Math.max(min,Math.min(max,+el.value))*scale;if(label)label.textContent=fmt(el.value);saveTriSettings();tri.last='Fusionparameter gespeichert · gilt ab dem nächsten Dart';paintTri()})});
-    triResetHook = () => { if (tri.turnLog.length) { stats.turns.push(tri.turnLog.length); saveStats(); paintStats(); } tri.placed = []; tri.turnLog = []; tri.seen = []; };
+    triResetHook = () => { if (!dsPendingKey && dsAuto.checked && tri.turnLog.length > 0 && tri.turnLog.length < 3) dsMsg(`Keine Aufnahme gespeichert: nur ${tri.turnLog.length}/3 Darts erkannt.`, true); cancelDsGroup('Datensatzaufnahme abgebrochen: Darts wurden vom Board genommen.'); if (tri.turnLog.length) { stats.turns.push(tri.turnLog.length); saveStats(); paintStats(); } tri.placed = []; tri.turnLog = []; tri.seen = []; updateDsFinishButton(); };
     const triStatus = $('tri-status');
     try { localStorage.removeItem('dartly_tri'); } catch (_) {}
     // Triangulation ist die einzige Erkennungsart, sobald mindestens zwei Kameras aktiv sind.
@@ -5474,6 +5539,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         rectDots.fused = [...rectDots.fused, { id: out.clusterId, x: out.board.x, y: out.board.y, label: out.label, points: out.points }].slice(-3);
         tri.placed = [...tri.placed, { id: out.clusterId, x: out.board.x, y: out.board.y, dir: null }].slice(-3);
         tri.turnLog = [...tri.turnLog, { id: out.clusterId, x: out.board.x, y: out.board.y, label: out.label, points: out.points, unsure: true, method: out.triMethod, spreadMm: null, cams: [rec.slot.name], rejected: [], tiltDeg: res.tiltDeg ?? null, axisDir: null, lengthMm: null, t: Date.now() }].slice(-3);
+        updateDsFinishButton();
         stats.darts.push({ k: rec.t, clusterId: out.clusterId, n: 1, ms: Date.now() - rec.t, unsure: true, cams: [rec.slot.id], rescued: true, points: out.points, label: out.label }); stats.rescued++; saveStats(); paintStats();
         tri.last = `${rec.slot.name.replace('Kamera ', 'K')}: ${rec.label} nur von einer Kamera gesehen, aber sicher → als unsicher gezählt`; paintTri();
         if (tri.turnLog.length >= lim) dsScheduleGroup();
@@ -5607,6 +5673,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         tri.turnLog = [...tri.turnLog.filter(d => d.id !== cl.id), { id: cl.id, x: out.board.x, y: out.board.y, label: out.label, points: out.points, unsure: !!out.unsure, method: out.triMethod || null,
           spreadMm: out.cameraAgreement != null ? +out.cameraAgreement.toFixed(2) : null, cams: cl.members.map(m => m.slot.name), rejected: out.triRejected || [], tiltDeg: out.tiltDeg != null ? +out.tiltDeg.toFixed(1) : null,
           axisDir: placedDir, lengthMm: out.dartLengthMm != null ? Math.round(out.dartLengthMm) : null, t: Date.now() }].slice(-3);
+        updateDsFinishButton();
         statsRecordDart(cl, out);
         const lim = (turnSlots()[0] && turnSlots()[0].turnLimit) || 3;
         if (tri.turnLog.length >= lim) dsScheduleGroup();
@@ -5747,6 +5814,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       engine.on('photo-click', res => markOnBoard(res, true));
       engine.on('board-empty', () => markOnBoard(null, true));
       engine.on('dart-removed', gone => {
+        cancelDsGroup('Datensatzaufnahme abgebrochen: Dart-Entnahme erkannt.');
         boardSvgs.forEach(svg => { if (svg) svg.querySelectorAll(`.dart-pos[data-dart-id="${gone.id}"]`).forEach(n => n.remove()); });
         if (!turnSlots().some(e => e.turnDarts.length)) markOnBoard(null, true);
         else boardSvgs.forEach(svg => svg && svg.querySelectorAll('.hit-sector, .hit-ring').forEach(el => el.classList.remove('hit-sector', 'hit-ring')));
@@ -5758,8 +5826,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         paintTurn({ count, max: m, complete });
       });
       engine.on('turn-complete', info => {
-        /* keine feste Pause mehr: die Aufnahme endet, sobald die Kamera die Entnahme der Darts erkennt */
-        if (triActive()) dsScheduleGroup(); else captureDataset(slot, engine, (info && info.darts) || engine.turnDarts.slice());
+        /* Nur vollständige 3-Kamera-Aufnahmen speichern; Trigger ist 3/3, danach Bildruhe. */
+        if (!dsAuto.checked) return;
+        if (activeSlots().length === 3) dsScheduleGroup();
+        else dsMsg('Datensatzaufnahme benötigt drei aktive Kameras. Es wurde kein unvollständiger Satz gespeichert.', true);
       });
       engine.on('turn-reset', () => {
         const anyComplete = turnSlots().some(e => e.turnComplete);

@@ -36,6 +36,16 @@ label{font-size:.8rem}.sm{font-size:.74rem;color:var(--gr);line-height:1.4}
 .st{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.st div{background:#0005;border:1px solid var(--bd);border-radius:8px;padding:5px;font-size:.68rem;color:var(--gr)}.st b{display:block;font-size:1.1rem;color:var(--ac)}
 #cov{background:#07090f;border:1px solid var(--bd);border-radius:10px;width:150px;height:150px}
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:7px;max-height:330px;overflow:auto;padding:2px}
+.group-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:8px;max-height:320px;overflow:auto;padding:2px}
+.capture-card{min-width:0;background:#090c14;border:1px solid var(--bd);border-radius:10px;padding:7px;display:flex;flex-direction:column;gap:6px}
+.capture-head{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#fff;font-size:.76rem}
+.capture-head button,.capture-shot{background:#111625;color:#fff;border:1px solid var(--bd);border-radius:7px;cursor:pointer}
+.capture-head button{padding:4px 7px;font-size:.7rem}.capture-shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.capture-shot{position:relative;padding:0;overflow:hidden;min-width:0}.capture-thumb{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden}.capture-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.capture-shot span{display:block;font-size:.62rem;padding:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.capture-shot i{position:absolute;width:6px;height:6px;border:1px solid #fff;border-radius:50%;background:#ff4757;transform:translate(-50%,-50%);pointer-events:none}
+.capture-missing{border:1px dashed var(--bd);border-radius:7px;display:grid;place-items:center;color:var(--gr);font-size:.65rem;min-height:65px}
+#group-nav{display:flex;flex-direction:column;gap:6px;background:#090c14;border:1px solid var(--bd);border-radius:9px;padding:7px}
+.group-nav-cams{display:flex;flex-wrap:wrap;gap:5px}.group-nav-cams .btn{font-size:.7rem;padding:5px 8px}
 .th{position:relative;border:2px solid var(--bd);border-radius:8px;overflow:hidden;cursor:pointer;font-size:.62rem;background:#000}.th.cur{border-color:var(--ac)}
 .th-media{position:relative;width:100%;overflow:hidden;background:#05070d;aspect-ratio:4/3}
 .th-media img{width:100%;height:100%;object-fit:fill;display:block}
@@ -73,7 +83,7 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <div style="max-width:1250px;margin:0 auto 10px;background:linear-gradient(100deg,rgba(0,255,136,.13),rgba(77,171,247,.08));border:1px solid rgba(0,255,136,.35);border-radius:14px;padding:12px 14px">
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
     <div><b style="font-size:1.05rem">🎯 Unified Dart AI Trainer 1.4 · TIP-ONLY</b>
-    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Gemeinsames Datenformat mit Dartly Arena 1.12 (1 Screenshot/Aufnahme, Tip-only) · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt (1 Heatmap) · kein Flight mehr · Ziel: variabel einstellbare Zahl geprüfter Bilder</div></div>
+    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Dartly Arena 1.12: 3 Kamerabilder/Aufnahme, separat annotierbar · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt · kein Flight mehr</div></div>
     <span style="background:#00ff88;color:#04120a;font-weight:800;font-size:.7rem;letter-spacing:.08em;padding:4px 10px;border-radius:99px">v1.4 TIP-ONLY</span>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
@@ -102,14 +112,16 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <input type="file" id="i-zip" accept=".zip" hidden><input type="file" id="i-imgs" accept="image/*" multiple hidden><input type="file" id="i-json" accept=".json" hidden></div>
 <div class="card"><h2>🖼️ Galerie &amp; Übersicht</h2>
 <div class="ov"><div><div class="st"><div>TRAIN<b id="n-tr">0</b></div><div>TEST<b id="n-va">0</b></div><div>Darts<b id="n-d">0</b></div><div>kalibriert<b id="n-c">0</b></div></div>
-<p class="sm" id="light" style="margin-top:6px"></p><p class="sm" id="caminfo" style="margin-top:2px"></p><p class="sm">TEST-Bilder werden <b>nie</b> trainiert, nur bewertet. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Hell/Mittel/Dunkel wird gleichmäßig auf TRAIN und TEST verteilt. Die 3 Kameras werden getrennt gezählt, gefiltert und exportiert (Kamera 1/2/3 aus dem Dateinamen, z. B. …_Kamera1.jpg).</p></div>
+<p class="sm" id="light" style="margin-top:6px"></p><p class="sm" id="caminfo" style="margin-top:2px"></p><p class="sm">TEST-Bilder werden <b>nie</b> trainiert, nur bewertet. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Hell/Mittel/Dunkel wird gleichmäßig auf TRAIN und TEST verteilt. Die drei Kamerabilder einer Aufnahme werden als Gruppe gezeigt, bleiben aber einzeln annotierbar und behalten jeweils ihre eigene Kalibrierung.</p></div>
 <div style="flex:0 0 150px"><canvas id="cov" width="150" height="150"></canvas><p class="sm">Abdeckung: <span style="color:#00ff88">TRAIN</span> <span style="color:#ffd43b">TEST</span></p></div></div>
 <div class="row"><select id="flt" style="width:auto"><option value="all">Alle Bilder</option><option value="unrev">Ungeprüft</option><option value="train">Nur TRAIN</option><option value="val">Nur TEST</option><option value="none">Ohne Annotation</option><option value="auto">Nur Vorschläge (⚙)</option><option value="0">Licht: dunkel</option><option value="1">Licht: mittel</option><option value="2">Licht: hell</option><option value="cam1">📷 Kamera 1</option><option value="cam2">📷 Kamera 2</option><option value="cam3">📷 Kamera 3</option><option value="cam0">Kamera unbekannt</option></select><button class="btn" id="b-split">🔀 Neu aufteilen (Aufnahmegruppen)</button></div>
+<p class="sm" id="group-count"></p><div class="group-gal" id="groupgal"></div><h2>Einzelbilder – direkt anwählbar</h2>
 <div class="gal" id="gal"></div></div>
 </section>
 
 <section class="scr" id="s-edit"><div class="edit">
 <div class="card"><div class="row"><span id="cnt" class="sm"></span><span id="prog" class="sm"></span><button class="btn ac" id="b-fs" type="button">⛶ Vollbild annotieren</button></div>
+<div id="group-nav" hidden></div>
 <div class="cbox"><canvas id="cv" width="640" height="480"></canvas></div>
 <div class="row"><button class="btn" id="b-prev">◀</button><button class="btn ac" id="b-chk">✔ Geprüft &amp; weiter (Enter)</button><button class="btn" id="b-nextrev">⏭ Nächstes ungeprüftes</button><button class="btn" id="b-active">🎯 Unsichere zuerst</button><button class="btn" id="b-next">▶</button></div>
 <p class="sm">Klick = Spitze setzen, ziehen = verschieben, Entf = letzte Spitze löschen, ←/→ = Bild wechseln, Enter = geprüft. (Tip-only: kein Flight mehr. ⛶-Button oben = Vollbild annotieren, Esc beendet.)</p></div>
@@ -880,10 +892,15 @@ function camOf(it){
 }
 function camLabel(it){const c=camOf(it);return c?('Kamera '+c):'Kamera ?'}
 function captureGroupOf(it){
- const direct=String(it&&it.captureGroup||'').trim(); if(direct)return direct;
+ const direct=String(it&&it.captureGroup||'').trim();
+ if(direct){const d=direct.match(/^(?:g)?0*(\d+)$/i);return d?(+d[1]?('g'+String(+d[1]).padStart(4,'0')):''):direct}
  const p=String((it&&it.archivePath)||(it&&it.name)||''),m=p.match(/g0*(\d{1,4})/i);
  // g0000 is the filename fallback for an absent group id, not a real shared capture.
  return m&&+m[1]>0?('g'+String(+m[1]).padStart(4,'0')):'';
+}
+function captureGroupSets(){
+ const map=new Map();ds.forEach((it,index)=>{const id=captureGroupOf(it);if(!id)return;if(!map.has(id))map.set(id,{id,items:[]});map.get(id).items.push({it,index})});
+ return [...map.values()].sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
 }
 const calibrationGroupKey=it=>`${camOf(it)||0}:${it.key}`;
 
@@ -1411,6 +1428,35 @@ function drawCov(){const c=$('cov'),x=c.getContext('2d'),R=68,X=75,Y=75;x.clearR
 
 function setModel(){active=1;$('desc').innerHTML=DESC[1];$('size').innerHTML=SIZES[1].map(v=>`<option${v==(nets[1]?nets[1].size:256)?' selected':''}>${v}</option>`).join('');updateUI()}
 
+function openGroupImage(index){cur=index;calMode=false;calEdit=false;calPts=[];go('edit')}
+function renderCaptureGroups(){
+ const host=$('groupgal'),count=$('group-count');if(!host||!count)return;host.replaceChildren();const groups=captureGroupSets(),legacy=ds.filter(d=>!captureGroupOf(d)).length;
+ const complete=groups.filter(g=>[1,2,3].every(c=>g.items.some(x=>camOf(x.it)===c))).length;
+ count.textContent=groups.length?`${groups.length} Aufnahmegruppen · ${complete} mit Kamera 1/2/3 vollständig · ${legacy} Einzelbild(er) ohne Gruppenkennung (ältere Aufnahmen).`:'Noch keine gruppierten Aufnahmen. Neue Kamera-ZIPs zeigen Aufnahme → Kamera 1/2/3; alte Einzelbilder bleiben unten einzeln verfügbar.';
+ groups.forEach(g=>{
+  const card=document.createElement('div');card.className='capture-card';
+  const head=document.createElement('div');head.className='capture-head';
+  const title=document.createElement('b');title.textContent=`Aufnahme ${g.id}`;
+  const open=document.createElement('button');open.type='button';open.textContent=`${g.items.length}/3 Bilder · öffnen`;open.onclick=()=>openGroupImage(g.items[0].index);head.append(title,open);card.append(head);
+  const shots=document.createElement('div');shots.className='capture-shots';
+  [1,2,3].forEach(c=>{const entry=g.items.find(x=>camOf(x.it)===c);if(!entry){const miss=document.createElement('div');miss.className='capture-missing';miss.textContent=`Kamera ${c} fehlt`;shots.append(miss);return}
+   const d=entry.it,btn=document.createElement('button');btn.type='button';btn.className='capture-shot';btn.title=`${d.name} · ${done(d).length}/3 Spitzen · ${d.cal?'Kalibrierung vorhanden':'ohne Kalibrierung'}`;
+   const thumb=document.createElement('div');thumb.className='capture-thumb';const img=document.createElement('img');img.src=d.th;img.alt=`Aufnahme ${g.id}, Kamera ${c}`;thumb.append(img);
+   done(d).forEach(p=>{const dot=document.createElement('i');dot.style.left=(p.tip.x*100)+'%';dot.style.top=(p.tip.y*100)+'%';thumb.append(dot)});btn.append(thumb);
+   const label=document.createElement('span');label.textContent=`Kamera ${c} · ${done(d).length}/3 Spitzen${d.cal?' · kalibriert':''}`;btn.append(label);btn.onclick=()=>openGroupImage(entry.index);shots.append(btn);
+  });
+  card.append(shots);host.append(card);
+ });
+}
+function renderGroupNav(){
+ const host=$('group-nav'),it=ds[cur];if(!host)return;host.replaceChildren();const id=it&&captureGroupOf(it);if(!id){host.hidden=true;return}
+ const groups=captureGroupSets(),gi=groups.findIndex(g=>g.id===id),g=groups[gi];if(!g){host.hidden=true;return}host.hidden=false;
+ const top=document.createElement('div');top.className='row';const label=document.createElement('b');label.className='sm';label.textContent=`Aufnahme ${gi+1}/${groups.length} · ${g.id} · ${g.items.length}/3 Bilder`;
+ const prev=document.createElement('button');prev.type='button';prev.className='btn';prev.textContent='◀ Vorige Aufnahme';prev.disabled=gi<=0;prev.onclick=()=>openGroupImage(groups[gi-1].items[0].index);
+ const next=document.createElement('button');next.type='button';next.className='btn';next.textContent='Nächste Aufnahme ▶';next.disabled=gi<0||gi>=groups.length-1;next.onclick=()=>openGroupImage(groups[gi+1].items[0].index);top.append(label,prev,next);host.append(top);
+ const cams=document.createElement('div');cams.className='group-nav-cams';[1,2,3].forEach(c=>{const entry=g.items.find(x=>camOf(x.it)===c),btn=document.createElement('button');btn.type='button';btn.className='btn'+(entry&&entry.index===cur?' ac on':'');btn.textContent=entry?`Kamera ${c} · ${done(entry.it).length}/3 · ${entry.it.cal?'📐':''}`:`Kamera ${c} fehlt`;btn.disabled=!entry;if(entry)btn.onclick=()=>openGroupImage(entry.index);cams.append(btn)});host.append(cams);
+}
+
 function updateUI(){
  lightClasses();const it=ds[cur],ok=d=>d.rev&&!d.auto,tr=ds.filter(d=>d.split==='train'&&ok(d)).length,va=ds.filter(d=>d.split==='val'&&ok(d)).length,nd=ds.filter(d=>d.split==='train'&&ok(d)).length,nDarts=ds.reduce((a,d)=>a+done(d).length,0),nc=ds.filter(d=>d.cal).length;
  $('n-tr').textContent=tr;$('n-va').textContent=va;$('n-d').textContent=nDarts;$('n-c').textContent=nc;
@@ -1431,7 +1477,7 @@ function updateUI(){
   done(d).map(q=>`<i class="tip" style="left:${q.tip.x*100}%;top:${q.tip.y*100}%"></i>`).join('')+
   `</div><div><span style="color:${d.split=='val'?'#ffd43b':'#00ff88'}">${d.split=='val'?'TEST':'TRAIN'} ${LICO[d.lc]} · K${camOf(d)||'?'}</span><span>${d.rev?'✔':d.auto?'⚙':''}${d.cal?'📐':''}${done(d).length}🎯</span></div>`;
   e.onclick=()=>{cur=i;calMode=false;calEdit=false;calPts=[];go('edit')};gal.append(e)});
- drawCov();draw()}
+ renderCaptureGroups();renderGroupNav();drawCov();draw()}
 
 /* ---------- Screens (Sidebar) ---------- */
 function go(s){SCR=s;document.querySelectorAll('.scr').forEach(e=>e.classList.toggle('on',e.id==='s-'+s));document.querySelectorAll('#nav [data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===s));updateUI()}
