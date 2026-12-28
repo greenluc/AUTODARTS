@@ -1391,7 +1391,7 @@ cnv.onpointermove=e=>{if(!drag)return;const r=cnv.getBoundingClientRect(),p={x:c
  if(drag.cal!=null){const c=it.cal,old={...c.pts[drag.cal]};c.pts[drag.cal]=p;try{const n=fitCal(c.pts,it.img.naturalWidth,it.img.naturalHeight);n.conf=c.conf;it.cal=n}catch(_){c.pts[drag.cal]=old}}else{it.darts[drag.i][drag.k]=p;it.auto=false;it.rev=true}draw()};
 addEventListener('pointerup',()=>{if(drag){drag=null;updateUI()}});
 
-function mk(x,y,col,t,s,showText=true){cx.beginPath();cx.arc(x,y,3*s,0,7);cx.fillStyle=col;cx.fill();cx.lineWidth=1.2*s;cx.strokeStyle='#fff';cx.stroke();
+function mk(x,y,col,t,s,showText=true,radiusScale=1){cx.beginPath();cx.arc(x,y,3*s*radiusScale,0,7);cx.fillStyle=col;cx.fill();cx.lineWidth=1.2*s*radiusScale;cx.strokeStyle='#fff';cx.stroke();
  if(t&&showText){cx.font=`600 ${10*s}px sans-serif`;cx.lineWidth=2.5*s;cx.strokeStyle='#000c';cx.fillStyle='#fff';cx.strokeText(t,x+5*s,y-4*s);cx.fillText(t,x+5*s,y-4*s)}}
 function drawSpider(it,W,H,s){
  // Kalibrier-Spinne wie in der Kamera-App (drawBoardOverlay): 20 radiale Drahtlinien
@@ -1423,8 +1423,8 @@ function draw(){const it=ds[cur];if(!it){cnv.width=640;cnv.height=480;cx.fillSty
  calPts.forEach((p,i)=>mk(p.x*W,p.y*H,'#ffd43b',''+(i+1),s));
  if(calEdit&&it.cal)it.cal.pts.forEach((p,i)=>mk(p.x*W,p.y*H,'#ffd43b',''+(i+1),s));
  const showTipText=$('ann-text').checked;
- it.darts.forEach((d,i)=>{if(d.tip)mk(d.tip.x*W,d.tip.y*H,'#ff4757','S'+(i+1)+' '+seg(it,d.tip),s,showTipText)});
- (it.preds||[]).forEach((p,i)=>{if(p.tip)mk(p.tip.x*W,p.tip.y*H,'#00ff88','V'+(i+1)+' '+seg(it,p.tip),s,showTipText)})}
+ it.darts.forEach((d,i)=>{if(d.tip)mk(d.tip.x*W,d.tip.y*H,'#ff4757','S'+(i+1)+' '+seg(it,d.tip),s,showTipText,.5)});
+ (it.preds||[]).forEach((p,i)=>{if(p.tip)mk(p.tip.x*W,p.tip.y*H,'#00ff88','V'+(i+1)+' '+seg(it,p.tip),s,showTipText,.5)})}
 
 function drawCov(){const c=$('cov'),x=c.getContext('2d'),R=68,X=75,Y=75;x.clearRect(0,0,150,150);x.strokeStyle='rgba(255,255,255,.25)';x.lineWidth=1;
  [6.35,15.9,99,107,162,170].forEach(r=>{x.beginPath();x.arc(X,Y,r/170*R,0,7);x.stroke()});for(let k=0;k<20;k++){const t=(9+18*k-90)*Math.PI/180;x.beginPath();x.moveTo(X+15.9/170*R*Math.cos(t),Y+15.9/170*R*Math.sin(t));x.lineTo(X+R*Math.cos(t),Y+R*Math.sin(t));x.stroke()}

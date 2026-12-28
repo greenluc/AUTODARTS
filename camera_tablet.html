@@ -5261,14 +5261,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = w / engine.camSize.w, pt = p => (p ? { x: +(p.x * k).toFixed(1), y: +(p.y * k).toFixed(1) } : null);
         let calPts = null;
         try { const Hi = engine.Hinv || Homography.invert(engine.H); if (Hi && engine.camSize) calPts = CALIB_TARGETS.map(t => { const q = engine.dist(Homography.apply(Hi, t.x, t.y)); return { x: +(q.x / engine.camSize.w).toFixed(6), y: +(q.y / engine.camSize.h).toFixed(6) }; }); } catch (_) {}
-        const rad = Math.max(10, Math.round(Math.min(w, h) * 0.012));
-        cx2.lineWidth = Math.max(2, rad * 0.22); cx2.strokeStyle = '#ff4757';
+        const rad = Math.max(5, Math.round(Math.min(w, h) * 0.006));
+        cx2.lineWidth = Math.max(1, rad * 0.22); cx2.strokeStyle = '#ff4757';
         (engine.turnDarts || []).forEach((d, i) => { if (!d.tip) return; const x = d.tip.x * k, y = d.tip.y * k;
           cx2.beginPath(); cx2.arc(x, y, rad, 0, Math.PI * 2); cx2.stroke();
           cx2.beginPath(); cx2.moveTo(x - rad * 1.5, y); cx2.lineTo(x - rad * 0.5, y); cx2.moveTo(x + rad * 0.5, y); cx2.lineTo(x + rad * 1.5, y); cx2.moveTo(x, y - rad * 1.5); cx2.lineTo(x, y - rad * 0.5); cx2.moveTo(x, y + rad * 0.5); cx2.lineTo(x, y + rad * 1.5); cx2.stroke();
-          cx2.font = `700 ${Math.max(14, rad)}px Inter, sans-serif`; cx2.textAlign = 'left'; cx2.textBaseline = 'bottom';
-          const txt = `${i + 1}. ${d.label || ''}${d.points != null ? ' · ' + d.points + ' Pkt' : ''}`;
-          cx2.strokeStyle = 'rgba(0,0,0,.85)'; cx2.lineWidth = Math.max(3, rad * 0.3); cx2.strokeText(txt, x + rad * 1.2, y - rad * 0.8); cx2.fillStyle = '#fff'; cx2.fillText(txt, x + rad * 1.2, y - rad * 0.8); cx2.strokeStyle = '#ff4757'; });
+        });
         const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
         const meta = { screenshot: true, singlePerTurn: true, camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, cal: calPts ? { pts: calPts, coordinateSpace: 'distorted-image', rms: engine.calibrationRms ?? null } : null, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, width: engine.camSize?.w || null, height: engine.camSize?.h || null, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
           darts: engine.turnDarts.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd),
@@ -5399,17 +5397,14 @@ document.addEventListener('DOMContentLoaded', async () => {
           const ann = meta.ann || [];
           if (ann.length !== turn.length || ann.some(a => !a.tipPx || !a.inImage)) throw new Error(`${slot.name}: nicht alle erkannten Spitzen liegen im Bild`);
           if (!meta.cal || meta.cal.pts?.length !== 19 || !meta.calibration?.H) throw new Error(`${slot.name}: Kalibrierung fehlt oder ist unvollständig`);
-          const rad = Math.max(10, Math.round(Math.min(w, h) * 0.012));
-          cx2.lineWidth = Math.max(2, rad * 0.22); cx2.strokeStyle = '#ff4757';
+          const rad = Math.max(5, Math.round(Math.min(w, h) * 0.006));
+          cx2.lineWidth = Math.max(1, rad * 0.22); cx2.strokeStyle = '#ff4757';
           ann.forEach((a, i) => {
             const x = a.tipPx.x, y = a.tipPx.y;
             cx2.beginPath(); cx2.arc(x, y, rad, 0, Math.PI * 2); cx2.stroke();
             cx2.beginPath(); cx2.moveTo(x-rad*1.5,y); cx2.lineTo(x-rad*.5,y); cx2.moveTo(x+rad*.5,y); cx2.lineTo(x+rad*1.5,y);
             cx2.moveTo(x,y-rad*1.5); cx2.lineTo(x,y-rad*.5); cx2.moveTo(x,y+rad*.5); cx2.lineTo(x,y+rad*1.5); cx2.stroke();
-            cx2.font = `700 ${Math.max(14, rad)}px Inter, sans-serif`; cx2.textAlign = 'left'; cx2.textBaseline = 'bottom';
-            const txt = `${i+1}. ${a.label||''}${a.points!=null?' · '+a.points+' Pkt':''}`;
-            cx2.strokeStyle = 'rgba(0,0,0,.85)'; cx2.lineWidth = Math.max(3, rad*.3); cx2.strokeText(txt,x+rad*1.2,y-rad*.8);
-            cx2.fillStyle = '#fff'; cx2.fillText(txt,x+rad*1.2,y-rad*.8); cx2.strokeStyle = '#ff4757';
+            cx2.strokeStyle = '#ff4757';
           });
           const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .92)); if (!blob) throw new Error(`${slot.name}: JPEG-Erzeugung fehlgeschlagen`);
           frames.push({ blob, meta });
