@@ -134,6 +134,7 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-acal">🤖 Auto</button><button class="btn" id="b-cedit">✏️ Punkte bearbeiten</button><button class="btn" id="b-cal">🔁 Manuell neu</button><button class="btn" id="b-calall">⇉ Auf alle (gleiche Größe)</button><button class="btn dg" id="b-calx">✕</button></div>
 <label><input type="checkbox" id="ovl" checked> Board-Overlay anzeigen</label>
 <label><input type="checkbox" id="spider" checked> 🕷 Spinne anzeigen (wie Kamera-App)</label>
+<label><input type="checkbox" id="ann-text"> Annotationstexte an den Spitzen anzeigen</label>
 <h2>Vorschläge</h2>
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-math">🧮 Darts erkennen (Pixeldifferenz)</button><button class="btn" id="b-pred">🔍 KI-Modell testen</button><button class="btn ac" id="b-heat">🌈 Spitzen-Heatmap Vollbild</button><button class="btn" id="b-take">✔ Vorschlag übernehmen</button><button class="btn" id="b-nnall">🤖 KI-Vorschläge für alle ungeprüften</button></div>
 <details><summary>Erweitert (Referenz &amp; Stapel)</summary><div class="row"><button class="btn" id="b-ref">⭐ Dieses Bild = leeres Board</button><button class="btn" id="b-med">🧮 Median-Hintergrund</button><button class="btn" id="b-mall">🧮 Mathe: alle Bilder</button><button class="btn" id="b-acc">✔ Alle Vorschläge übernehmen</button></div></details>
@@ -1200,9 +1201,9 @@ function cleanDataset(){
  log(`Datenbereinigung: ${dup} nahezu identische Duplikate entfernt, ${bad} ungültige Dart-Annotation(en) entfernt. ${ds.length} Bilder bleiben.`);
  updateUI();return {dup,bad};
 }
-async function addImg(url,name,split){const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url}),t=document.createElement('canvas');t.width=160;t.height=Math.round(160*img.naturalHeight/img.naturalWidth);t.getContext('2d').drawImage(img,0,0,t.width,t.height);
+async function addImg(url,name,split,options={}){const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url}),t=document.createElement('canvas');t.width=160;t.height=Math.round(160*img.naturalHeight/img.naturalWidth);t.getContext('2d').drawImage(img,0,0,t.width,t.height);
  const sig=imageSignature(img),key=img.naturalWidth+'x'+img.naturalHeight;
- if(ds.some(d=>d.key===key&&d.sig&&signatureDistance(sig,d.sig)<2.2)){log(`Duplikat übersprungen: ${name}`);return false}
+ if(!options.allowSimilar&&ds.some(d=>d.key===key&&d.sig&&signatureDistance(sig,d.sig)<2.2)){log(`Duplikat übersprungen: ${name}`);return false}
  const g=grayOf(img);let s=0,q=0;for(const v of g.g){s+=v;q+=v*v}const mu=s/g.g.length;ds.push({name,url,img,sig,th:t.toDataURL('image/jpeg',.7),g,mu,sd:Math.sqrt(q/g.g.length-mu*mu),key,split,lc:1,darts:[],preds:[],cal:null,auto:false,rev:false});return true}
 function annList(){
  return ds.filter(d=>d.rev||d.auto||done(d).length||d.cal).map(d=>({
@@ -1269,16 +1270,18 @@ $('b-zip').onclick=()=>$('i-zip').click();$('b-imgs').onclick=()=>$('i-imgs').cl
 $('i-zip').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;e.target.value='';
  try{
-  const z=await JSZip.loadAsync(f);let n=0,ann=null;const metaByBase={};
+  const z=await JSZip.loadAsync(f);let n=0,existing=0,ann=null;const metaByBase={};
   const entries=Object.keys(z.files).filter(p=>!z.files[p].dir).sort();
   for(const p of entries){
    const E=z.files[p];
    if(/(^|\/)annotations\.json$/i.test(p)){ann=JSON.parse(await E.async('string'));continue}
    if(/(^|\/)datasets\/darts\/meta\/[^/]+\.json$/i.test(p)){try{const m=JSON.parse(await E.async('string'));metaByBase[p.split('/').pop().replace(/\.json$/i,'')]=m}catch(_){ }continue}
    if(!/\.(jpe?g|png|webp|bmp)$/i.test(p))continue;
-   const blob=await E.async('blob'),added=await addImg(URL.createObjectURL(blob),p.split('/').pop(),/(^|\/)(val|test)(\/|$)/i.test(p)?'val':'train');
+   const archivePath=p.replace(/\\/g,'/');
+   if(ds.some(d=>d.archivePath===archivePath)){existing++;continue}
+   const blob=await E.async('blob'),added=await addImg(URL.createObjectURL(blob),p.split('/').pop(),/(^|\/)(val|test)(\/|$)/i.test(p)?'val':'train',{allowSimilar:true});
    if(added){
-    const it=ds[ds.length-1];it.archivePath=p.replace(/\\/g,'/');it.sourceType=blob.type||'image/jpeg';{const c=camOf(it);if(c)it.camera='Kamera '+c}n++;
+    const it=ds[ds.length-1];it.archivePath=archivePath;it.sourceType=blob.type||'image/jpeg';{const c=camOf(it);if(c)it.camera='Kamera '+c}n++;
    }
   }
   let a={count:0,missing:0};
@@ -1290,7 +1293,7 @@ $('i-zip').onchange=async e=>{
    a=applyAnn(list);
   }
   if(cur<0&&ds.length)cur=0;
-  log(`${n} neue Bilder geladen · ${a.count} Annotationseinträge übernommen${a.missing?` · ${a.missing} ohne passendes Bild`:''}.`);
+  log(`${n} neue Bilder geladen${existing?` · ${existing} Archivbilder waren bereits geladen`:''} · ${a.count} Annotationseinträge übernommen${a.missing?` · ${a.missing} ohne passendes Bild`:''}.`);
   updateUI();
  }catch(err){log('ZIP-Fehler: '+err.message)}
 };
@@ -1372,7 +1375,7 @@ $('b-del').onclick=()=>{if(cur<0)return;ds.splice(cur,1);cur=ds.length?Math.min(
 $('b-cal').onclick=()=>{if(cur<0)return;calMode=!calMode;calEdit=false;calPts=[];updateUI()};
 $('b-calx').onclick=()=>{if(ds[cur]){ds[cur].cal=null;updateUI()}};
 $('b-calall').onclick=()=>{const it=ds[cur];if(!it||!it.cal)return;let n=0;ds.forEach(d=>{if(d.key===it.key&&camOf(d)===camOf(it)){d.cal=it.cal;n++}});log(`Kalibrierung auf ${n} Bilder (${camLabel(it)}, ${it.key}) übertragen.`);updateUI()};
-$('flt').onchange=()=>updateUI();$('ovl').onchange=()=>draw();
+ $('flt').onchange=()=>updateUI();$('ovl').onchange=()=>draw();$('ann-text').onchange=()=>draw();
 addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)||SCR!=='edit')return;if(e.key==='Enter'){$('b-chk').click();return}
  if(e.key==='ArrowLeft')$('b-prev').click();else if(e.key==='ArrowRight')$('b-next').click();
  else if(e.key==='Delete'||e.key==='Backspace'){if(calMode){calPts.pop();updateUI()}else if(ds[cur]){ds[cur].darts.pop();ds[cur].preds=[];ds[cur].auto=false;ds[cur].rev=true;updateUI()}}});
@@ -1388,8 +1391,8 @@ cnv.onpointermove=e=>{if(!drag)return;const r=cnv.getBoundingClientRect(),p={x:c
  if(drag.cal!=null){const c=it.cal,old={...c.pts[drag.cal]};c.pts[drag.cal]=p;try{const n=fitCal(c.pts,it.img.naturalWidth,it.img.naturalHeight);n.conf=c.conf;it.cal=n}catch(_){c.pts[drag.cal]=old}}else{it.darts[drag.i][drag.k]=p;it.auto=false;it.rev=true}draw()};
 addEventListener('pointerup',()=>{if(drag){drag=null;updateUI()}});
 
-function mk(x,y,col,t,s){cx.beginPath();cx.arc(x,y,3*s,0,7);cx.fillStyle=col;cx.fill();cx.lineWidth=1.2*s;cx.strokeStyle='#fff';cx.stroke();
- if(t){cx.font=`600 ${10*s}px sans-serif`;cx.lineWidth=2.5*s;cx.strokeStyle='#000c';cx.fillStyle='#fff';cx.strokeText(t,x+5*s,y-4*s);cx.fillText(t,x+5*s,y-4*s)}}
+function mk(x,y,col,t,s,showText=true){cx.beginPath();cx.arc(x,y,3*s,0,7);cx.fillStyle=col;cx.fill();cx.lineWidth=1.2*s;cx.strokeStyle='#fff';cx.stroke();
+ if(t&&showText){cx.font=`600 ${10*s}px sans-serif`;cx.lineWidth=2.5*s;cx.strokeStyle='#000c';cx.fillStyle='#fff';cx.strokeText(t,x+5*s,y-4*s);cx.fillText(t,x+5*s,y-4*s)}}
 function drawSpider(it,W,H,s){
  // Kalibrier-Spinne wie in der Kamera-App (drawBoardOverlay): 20 radiale Drahtlinien
  // vom Single-Bull-Rand bis zum Doppel-Außenrand + Sektorzahlen außen, perspektivisch
@@ -1419,8 +1422,9 @@ function draw(){const it=ds[cur];if(!it){cnv.width=640;cnv.height=480;cx.fillSty
  if(it.cal&&$('spider')&&$('spider').checked)drawSpider(it,W,H,s);
  calPts.forEach((p,i)=>mk(p.x*W,p.y*H,'#ffd43b',''+(i+1),s));
  if(calEdit&&it.cal)it.cal.pts.forEach((p,i)=>mk(p.x*W,p.y*H,'#ffd43b',''+(i+1),s));
- it.darts.forEach((d,i)=>{if(d.tip)mk(d.tip.x*W,d.tip.y*H,'#ff4757','S'+(i+1)+' '+seg(it,d.tip),s)});
- (it.preds||[]).forEach((p,i)=>{if(p.tip)mk(p.tip.x*W,p.tip.y*H,'#00ff88','V'+(i+1)+' '+seg(it,p.tip),s)})}
+ const showTipText=$('ann-text').checked;
+ it.darts.forEach((d,i)=>{if(d.tip)mk(d.tip.x*W,d.tip.y*H,'#ff4757','S'+(i+1)+' '+seg(it,d.tip),s,showTipText)});
+ (it.preds||[]).forEach((p,i)=>{if(p.tip)mk(p.tip.x*W,p.tip.y*H,'#00ff88','V'+(i+1)+' '+seg(it,p.tip),s,showTipText)})}
 
 function drawCov(){const c=$('cov'),x=c.getContext('2d'),R=68,X=75,Y=75;x.clearRect(0,0,150,150);x.strokeStyle='rgba(255,255,255,.25)';x.lineWidth=1;
  [6.35,15.9,99,107,162,170].forEach(r=>{x.beginPath();x.arc(X,Y,r/170*R,0,7);x.stroke()});for(let k=0;k<20;k++){const t=(9+18*k-90)*Math.PI/180;x.beginPath();x.moveTo(X+15.9/170*R*Math.cos(t),Y+15.9/170*R*Math.sin(t));x.lineTo(X+R*Math.cos(t),Y+R*Math.sin(t));x.stroke()}
