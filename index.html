@@ -3,124 +3,76 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dartly – Start (Kamera & KI-Trainer)</title>
+<meta name="theme-color" content="#101522">
+<title>Dartly Arena – Start</title>
 <style>
-  :root{--bg:#0f111a;--card:#161b2e;--bd:rgba(255,255,255,.12);--ac:#00ff88;--cyan:#19e3ff;--gr:#8a8d9b}
-  *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
-  body{background:radial-gradient(900px 500px at 20% -10%,rgba(0,255,136,.12),transparent 60%),radial-gradient(900px 500px at 90% 0%,rgba(25,227,255,.10),transparent 60%),var(--bg);color:#fff;min-height:100vh;padding:22px 16px}
-  .wrap{max-width:980px;margin:0 auto}
-  header{text-align:center;margin:14px 0 22px}
-  header .logo{font-size:2.2rem}
-  header h1{font-size:1.7rem;margin-top:6px}
-  header p{color:var(--gr);margin-top:8px;font-size:.95rem;line-height:1.5}
-  .flow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:0 auto 22px;font-size:.82rem;color:var(--gr)}
-  .flow b{color:#fff;background:var(--card);border:1px solid var(--bd);border-radius:99px;padding:6px 12px}
-  .flow span{color:var(--ac);font-weight:800}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  @media(max-width:760px){.grid{grid-template-columns:1fr}}
-  .card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-  .card .ico{font-size:2.4rem}
-  .card h2{font-size:1.25rem}
-  .card .sub{color:var(--ac);font-weight:700;font-size:.85rem}
-  .card.cyan .sub{color:var(--cyan)}
-  .card p{color:var(--gr);font-size:.9rem;line-height:1.55;flex:1}
-  .card ul{color:var(--gr);font-size:.85rem;line-height:1.7;padding-left:18px}
-  .btn{display:block;text-align:center;text-decoration:none;font-weight:800;font-size:1rem;padding:14px 16px;border-radius:12px;border:1px solid rgba(0,255,136,.5);background:rgba(0,255,136,.14);color:var(--ac)}
-  .btn:hover{background:rgba(0,255,136,.24)}
-  .card.cyan .btn{border-color:rgba(25,227,255,.5);background:rgba(25,227,255,.12);color:var(--cyan)}
-  .card.cyan .btn:hover{background:rgba(25,227,255,.22)}
-  .file{font-size:.72rem;color:var(--gr);text-align:center}
-  .file code{background:#07090f;border:1px solid var(--bd);border-radius:6px;padding:2px 7px;color:#cfd6e6}
-  .note{margin-top:18px;background:#07090f;border:1px solid var(--bd);border-radius:14px;padding:14px 16px;color:var(--gr);font-size:.85rem;line-height:1.6;text-align:center}
-  .note b{color:#fff}
-  .extra{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:16px}
-  .extra a{color:var(--gr);text-decoration:none;border:1px solid var(--bd);background:var(--card);border-radius:99px;padding:8px 14px;font-size:.82rem;font-weight:700}
-  .extra a:hover{color:#fff;border-color:rgba(255,255,255,.35)}
-  footer{text-align:center;color:var(--gr);font-size:.75rem;margin-top:20px}
+:root{color-scheme:dark;--bg:#0d111b;--panel:#171e2e;--line:rgba(255,255,255,.12);--muted:#a1aabc;--green:#4ce0a0;--cyan:#5bdcff;--text:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:28px 16px 36px;background:radial-gradient(850px 460px at 12% -8%,rgba(76,224,160,.13),transparent 62%),radial-gradient(850px 460px at 95% 0,rgba(91,220,255,.12),transparent 60%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{width:min(1020px,100%);margin:auto}header{text-align:center;margin:10px 0 25px}.logo{font-size:42px}h1{font-size:clamp(1.7rem,4vw,2.25rem);margin:4px 0 8px}header p{max-width:720px;margin:auto;color:var(--muted);line-height:1.6}
+.flow{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:9px;margin:22px 0 25px}.step{border:1px solid var(--line);background:var(--panel);padding:8px 13px;border-radius:99px;font-size:.86rem;font-weight:700}.arrow{color:var(--green);font-weight:900}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card{display:flex;flex-direction:column;gap:13px;padding:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,rgba(255,255,255,.035),transparent 55%),var(--panel);box-shadow:0 12px 35px rgba(0,0,0,.22)}.card .ico{font-size:2.2rem}.card h2{font-size:1.25rem;margin:0}.version{font-size:.84rem;font-weight:750;color:var(--green)}.trainer .version{color:var(--cyan)}.card p,.card li{color:var(--muted);font-size:.91rem;line-height:1.58}.card p{margin:0}.card ul{margin:0;padding-left:20px}.btn{display:block;margin-top:auto;padding:13px 15px;text-align:center;text-decoration:none;font-weight:800;border-radius:11px;border:1px solid rgba(76,224,160,.48);background:rgba(76,224,160,.12);color:var(--green)}.trainer .btn{border-color:rgba(91,220,255,.48);background:rgba(91,220,255,.11);color:var(--cyan)}.btn:hover,.download a:hover{filter:brightness(1.2)}.filename{text-align:center;color:var(--muted);font-size:.76rem;overflow-wrap:anywhere}
+.download{margin-top:17px;padding:19px 21px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}.download h2{font-size:1.05rem;margin:0 0 8px}.download p{color:var(--muted);font-size:.88rem;line-height:1.55;margin:0 0 12px}.download a{display:inline-block;color:var(--green);font-weight:800;text-decoration:none;border:1px solid rgba(76,224,160,.4);border-radius:10px;padding:10px 14px;background:rgba(76,224,160,.08)}
+.note{margin-top:16px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.18);color:var(--muted);font-size:.86rem;line-height:1.65}.note b{color:var(--text)}footer{text-align:center;color:var(--muted);font-size:.76rem;margin-top:20px}
+@media(max-width:720px){body{padding:20px 12px 30px}.grid{grid-template-columns:1fr}.card{padding:19px}.flow{gap:7px}.step{font-size:.78rem}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="logo">🎯</div>
-    <h1>Dartly Arena</h1>
-    <p>Gateway zwischen Kamera-App und KI-Trainer.<br>Erst aufnehmen, dann im Trainer prüfen und trainieren – nur die Spitze wird erkannt (Tip-only).</p>
-  </header>
-
-  <div class="flow">
-    <b>1 · 🎥 Kamera</b><span>→</span>
-    <b>2 · 💾 Datensatz-ZIP</b><span>→</span>
-    <b>3 · 🧠 KI-Trainer</b><span>→</span>
-    <b>4 · 📦 Modell</b>
-  </div>
-
-  <div class="grid">
-    <section class="card cyan">
-      <div class="ico">🎥</div>
-      <h2>Kamera-App</h2>
-      <div class="sub">Dartly Arena 1.12 · camera_tablet</div>
-      <p>Webcam startet sofort beim Öffnen der Kamera-Seite – keine Web-Verbindung nötig. Pro Aufnahme wird genau ein Screenshot einer zufällig gewählten Kamera (mal 1, mal 2, mal 3) mit den erkannten Spitzen-Annotationen im Datensatz gespeichert.</p>
-      <ul>
-        <li>Kalibrier-Spinne &amp; Triangulation (3 Kameras)</li>
-        <li>1 Screenshot/Aufnahme, zufällig Kamera 1/2/3</li>
-        <li>Export: nur Klasse 0 <b>dart_tip</b> (Tip-only)</li>
-      </ul>
-      <a class="btn" id="link-camera" href="camera_tablet.html">🎥 Kamera-App öffnen</a>
-      <div class="file">Datei: <code>camera_tablet.html</code> · Version 1.12</div>
-    </section>
-
-    <section class="card">
-      <div class="ico">🧠</div>
-      <h2>KI-Trainer</h2>
-      <div class="sub">Unified Dart AI Trainer 1.4 · TIP-ONLY</div>
-      <p>Datensatz-ZIP aus der Kamera-App laden, Spitzen im Vollbild-Editor prüfen, Spinne über die Kalibrierung legen und das Tip-only-Modell trainieren. Flights werden nicht mehr erkannt.</p>
-      <ul>
-        <li>Kalibrier-Spinne wie in der Kamera-App</li>
-        <li>Annotationen im Vollbild, Abschnitte einklappbar</li>
-        <li>1 Heatmap nur für Spitzen · Kameras 1/2/3 getrennt</li>
-      </ul>
-      <a class="btn" id="link-trainer" href="ai_trainer.html">🧠 KI-Trainer öffnen</a>
-      <div class="file">Datei: <code>ai_trainer.html</code> · alternativ <a style="color:var(--ac)" href="Unified%20Dart%20AI%20Trainer%201.4%20TIP-ONLY.html">Trainer 1.4 TIP-ONLY</a></div>
-    </section>
-  </div>
-
-  <div class="extra">
-    <a href="darts-dataset_tiponly.zip">💾 Beispiel-Datensatz (Tip-only, ZIP)</a>
-    <a href="camera_tablet.html">🎥 Direkt zur Kamera</a>
-    <a href="ai_trainer.html">🧠 Direkt zum Trainer</a>
-  </div>
-
-  <div class="note">
-    <b>So geht der Datensatz rüber:</b> In der Kamera-App auf der Datensatz-Seite „ZIP laden“ klicken und die Datei herunterladen – dann im KI-Trainer über „ZIP laden“ importieren. Die drei Dateien (<b>index.html</b>, <b>camera_tablet.html</b>, <b>ai_trainer.html</b>) einfach zusammen in denselben Ordner legen (z. B. GitHub Pages), dann startet diese Seite als Gateway.
-  </div>
-
-  <footer>Dartly Arena 1.12 · Unified Dart AI Trainer 1.4 TIP-ONLY · Nur die Spitze, kein Flight.</footer>
-</div>
-
-<script>
-(function(){
-  // Falls die kurzen Dateinamen (camera_tablet.html / ai_trainer.html) nicht existieren,
-  // automatisch auf die langen Versions-Dateinamen ausweichen – so geht die Gateway-Seite
-  // sowohl im Ordner mit Kurz-Namen als auch direkt im Output-Ordner.
-  var candidates = {
-    'link-camera': ['camera_tablet.html', 'Dartly%20Arena%201.11.html', 'Dartly%20Arena%201.10.html'],
-    'link-trainer': ['ai_trainer.html', 'Unified%20Dart%20AI%20Trainer%201.4%20TIP-ONLY.html', 'Unified%20Dart%20AI%20Trainer%201.3%20TIP-ONLY.html']
-  };
-  Object.keys(candidates).forEach(function(id){
-    var a = document.getElementById(id);
-    if (!a) return;
-    var list = candidates[id], i = 0;
-    function probe(){
-      if (i >= list.length) return;
-      var url = list[i++];
-      fetch(url, { method: 'HEAD' }).then(function(r){
-        if (r.ok) { a.href = url; }
-        else probe();
-      }).catch(function(){ probe(); });
-    }
-    probe();
-  });
-})();
-</script>
+<main class="wrap">
+<header>
+  <div class="logo" aria-hidden="true">🎯</div>
+  <h1>Dartly Arena</h1>
+  <p>Startseite für Kamera-App, Datensatz und KI-Trainer. Darts aufnehmen, Kamerabilder prüfen, bestätigte Spitzen annotieren und das Tip-only-Modell trainieren.</p>
+</header>
+<nav class="flow" aria-label="Arbeitsablauf">
+  <span class="step">1 · 🎥 Kamera</span><span class="arrow">→</span>
+  <span class="step">2 · 💾 Datensatz</span><span class="arrow">→</span>
+  <span class="step">3 · 🧠 KI-Trainer</span><span class="arrow">→</span>
+  <span class="step">4 · 📦 Modell</span>
+</nav>
+<section class="grid" aria-label="Dartly Anwendungen">
+  <article class="card camera">
+    <div class="ico" aria-hidden="true">🎥</div>
+    <h2>Kamera-App</h2>
+    <div class="version">Dartly Arena v1.14 · Voranschreitet</div>
+    <p>Steuert die USB-Kameras und verbindet die Dartspitzen-Erkennung mit Kalibrierung und gewichteter Mehrkamera-Fusion.</p>
+    <ul>
+      <li>Bis zu drei USB-Kameras mit automatischer Zuordnung</li>
+      <li>Gewichtete 2-von-3-Trefferfusion und Nachzüglerfenster</li>
+      <li>Kamerakonfidenz, Geometrie und sektorabhängige Gewichtung</li>
+      <li>Aufnahmen und Annotationen für den KI-Trainer exportieren</li>
+    </ul>
+    <a class="btn" href="Kamera%20Tablet.html">🎥 Kamera-App öffnen</a>
+    <div class="filename">Datei: <strong>Kamera Tablet.html</strong></div>
+  </article>
+  <article class="card trainer">
+    <div class="ico" aria-hidden="true">🧠</div>
+    <h2>AI Trainer</h2>
+    <div class="version">Unified Dart AI Trainer v1.6 · TIP-ONLY</div>
+    <p>Importiert den Kamera-Datensatz, prüft und korrigiert Dartspitzen und trainiert ein Modell, das nur die Spitze erkennt – ohne Flight-Erkennung.</p>
+    <ul>
+      <li>ZIP-Import und Prüfung von Bildern und Annotationen</li>
+      <li>Drei Kameraperspektiven pro Aufnahme getrennt annotierbar</li>
+      <li>Aufnahmegruppen bleiben gemeinsam in TRAIN oder TEST</li>
+      <li>Nur bestätigte Annotationen werden fürs Training verwendet</li>
+    </ul>
+    <a class="btn" href="AI%20Trainer.html">🧠 AI Trainer öffnen</a>
+    <div class="filename">Datei: <strong>AI Trainer.html</strong></div>
+  </article>
+</section>
+<section class="download">
+  <h2>💾 Datensatz vom 28.12.2026</h2>
+  <p>Der vorbereitete Datensatz mit gruppenbasierter Aufteilung. Im AI Trainer über „ZIP laden“ importieren.</p>
+  <a href="2026-12-28.zip">⬇ 2026-12-28.zip herunterladen</a>
+</section>
+<section class="note">
+  <b>So verwendest du Dartly:</b><br>
+  1. Kamera-App öffnen und die USB-Kameras verbinden bzw. zuordnen.<br>
+  2. Aufnahmen im Datensatzbereich der Kamera-App als ZIP exportieren.<br>
+  3. Im AI Trainer die ZIP-Datei laden, Bilder und Dartspitzen prüfen und Annotationen bestätigen.<br>
+  4. Das bestätigte TRAIN-Material zum Training verwenden und die Ergebnisse auf den getrennten TEST-Bildern bewerten.<br><br>
+  <b>Installation:</b> Lege <code>index.html</code>, <code>Kamera Tablet.html</code>, <code>AI Trainer.html</code> und <code>2026-12-28.zip</code> in denselben Ordner. Öffne anschließend <code>index.html</code>. Für Kamerazugriff im Browser kann ein sicherer Kontext (HTTPS oder localhost) erforderlich sein.
+</section>
+<footer>Dartly Arena v1.14 · AI Trainer v1.6 TIP-ONLY · Voranschreitet</footer>
+</main>
 </body>
 </html>
