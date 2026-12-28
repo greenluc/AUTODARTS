@@ -1349,17 +1349,19 @@ function captureGroups(items, threshold=4.0){
  return groups;
 }
 function splitByCaptureGroups(){
- cleanDataset();lightClasses();
+ // Beim Aufteilen niemals cleanDataset() aufrufen: ähnliche, aber eigenständige
+ // Bilder gehören weiterhin zum Datensatz und müssen alle einen Split erhalten.
+ lightClasses();
  const groups=captureGroups(ds,3.2),by=[0,1,2].map(()=>[]);
  groups.forEach(g=>by[Math.round(g.reduce((s,d)=>s+d.lc,0)/g.length)].push(g));
- let testGroups=0;
+ let testGroups=0,assigned=0,trainImages=0,testImages=0;
  by.forEach(arr=>{
   arr.sort((a,b)=>a.reduce((s,d)=>s+d.mu,0)/a.length-b.reduce((s,d)=>s+d.mu,0)/b.length);
   const nTest=arr.length>=2?Math.max(1,Math.round(arr.length*.2)):0;
   const chosen=new Set();for(let j=0;j<nTest;j++)chosen.add(Math.min(arr.length-1,Math.floor((j+.5)*arr.length/nTest)));
-  arr.forEach((g,i)=>{const isTest=chosen.has(i);g.forEach(d=>d.split=isTest?'val':'train');if(isTest)testGroups++});
+  arr.forEach((g,i)=>{const isTest=chosen.has(i);g.forEach(d=>{d.split=isTest?'val':'train';assigned++;if(isTest)testImages++;else trainImages++});if(isTest)testGroups++});
  });
- log(`Leakage-sicherer Split: ${ds.length} Bilder in ${groups.length} Aufnahmegruppen; ${testGroups} Gruppen im TEST. Ungeprüfte/Auto-Bilder bleiben mit ihrer Gruppe zusammen.`);
+ log(`Leakage-sicherer Split: ${assigned}/${ds.length} Bilder behalten und neu zugeordnet (${trainImages} TRAIN, ${testImages} TEST) in ${groups.length} Aufnahmegruppen; ${testGroups} Gruppen im TEST. Kein Bild wurde durch „Neu aufteilen“ entfernt.`);
  updateUI();
 }
 $('b-split').onclick=splitByCaptureGroups;
