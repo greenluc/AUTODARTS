@@ -1276,7 +1276,7 @@
 /* ===== Dartly Arena – Version & Cache-Update ===== */
 const APP_VERSION = 'v1.17';
 const CHANGELOG = [
-  ['v1.17', 'Raster-Eingabe zur Wurfkorrektur, Datensatzstatus im Trefferbild, Analyse auf Null, Datensatzbilder ohne eingezeichnete Marker'],
+  ['v1.17', 'Belichtungsausgleich des Referenzbilds und Board-Maske gegen Fehlfunde, Rauschfilter vor der Differenzbildung. Raster-Eingabe zur Wurfkorrektur, Datensatzstatus im Trefferbild, Analyse auf Null, Datensatzbilder ohne eingezeichnete Marker'],
   ['v1.16', 'Offline-Prüflabor: ZIP-Datensatz direkt im Browser strukturell prüfen; Annotationen, Bilddateien, Gruppen, Kalibrierungen und Koordinaten validieren. Keine KI-Modell-Abhängigkeit für die ZIP-Prüfung. Diese Prüfung ist ausdrücklich kein Nachweis der Dartspitzen-Erkennungsgenauigkeit.'],
   ['v1.15', 'Qualitätssicherung: Fusion zählt nur echte Strahl-Triangulationen als trianguliert; ungültige/fehlende Strahlen werden ausdrücklich als unsicher markiert statt als scheinbar bestätigte Mehrkamera-Messung ausgegeben. Sektorabhängige Sichtgewichtung und robuste Ausreißerprüfung beibehalten; Testdatensatz 57 Bilder / 19 Gruppen dokumentiert, drei auffällige Annotationen bleiben von automatischem Training ausgeschlossen.'],
   ['v1.14', 'Voranschreitet: wartet nach zwei bestätigenden Kameras kurz auf die dritte Ansicht; sektorabhängige Kameragewichtung (z. B. Kamera an der 20 bei 20er-Treffern); Einzelkamera-Rettung ab 75 % weiterhin ausdrücklich unsicher; weniger Paarberechnungen bei bereits stabiler 3-Kamera-Fusion; kleinerer roter Trefferpunkt mit stärkerem weißen Rand.'],
@@ -4488,8 +4488,40 @@ class AutoDartsEngine {
     return this.attachPhysics(merged);
   }
 
+  // Belichtungsausgleich: Referenz kachelweise (80 px, Median) an die Helligkeit des aktuellen Bildes angleichen.
+  matchExposure(ref, cur) {
+    if (!ref || !cur || ref.w !== cur.w || ref.h !== cur.h) return ref;
+    const W = ref.w, H = ref.h, S = 80, g = ref.g.slice(), rgb = ref.rgb ? ref.rgb.slice() : ref.rgb;
+    for (let ty = 0; ty < H; ty += S) for (let tx = 0; tx < W; tx += S) {
+      const x1 = Math.min(W, tx + S), y1 = Math.min(H, ty + S), q = [];
+      for (let y = ty; y < y1; y += 4) for (let x = tx; x < x1; x += 4) q.push((cur.g[y * W + x] + 4) / (ref.g[y * W + x] + 4));
+      q.sort((a, b) => a - b);
+      const k = Math.max(0.7, Math.min(1.4, q[q.length >> 1]));
+      for (let y = ty; y < y1; y++) for (let x = tx; x < x1; x++) {
+        const p = y * W + x; g[p] = Math.min(255, ref.g[p] * k);
+        if (rgb) for (let c = 0; c < 3; c++) rgb[3 * p + c] = Math.min(255, ref.rgb[3 * p + c] * k);
+      }
+    }
+    return { ...ref, g, rgb };
+  }
+
+  // Rauschfilter 3x3 (1-2-1) für Grau- und Farbkanäle vor der Differenzbildung.
+  smoothImage(im) {
+    if (!im) return im;
+    const W = im.w, H = im.h, f = (a, n) => {
+      if (!a) return a;
+      const o = a.slice(), r = W * n;
+      for (let y = 1; y < H - 1; y++) for (let p = (y * W + 1) * n, end = (y * W + W - 1) * n; p < end; p++)
+        o[p] = (4 * a[p] + 2 * (a[p - n] + a[p + n] + a[p - r] + a[p + r]) + a[p - r - n] + a[p - r + n] + a[p + r - n] + a[p + r + n]) >> 4;
+      return o;
+    };
+    return { ...im, g: f(im.g, 1), rgb: f(im.rgb, 3) };
+  }
+
   locateDart(blob, cur) {
-    const ref = this.refFull, R = this.cfg.refine || {};
+    const R = this.cfg.refine || {};
+    let ref = R.exposureComp !== false ? this.matchExposure(this.refFull, cur) : this.refFull;
+    if (R.denoise !== false && ref) { ref = this.smoothImage(ref); cur = this.smoothImage(cur); }
     if (ref && ref.w === cur.w && ref.h === cur.h) {
       const { box, seed } = this.blobBox(blob, cur), sc = cur.w / this.camSize.w;
       const Hs = this.Hinv.map((r, i) => (i < 2 ? r.map(v => v * sc) : r.slice()));
@@ -4501,6 +4533,11 @@ class AutoDartsEngine {
       const aopts = { seed, center: Homography.apply(Hs, BOARD.cx, BOARD.cy), normalDir: nd, axisPca: R.axisPca !== false, hysteresis: R.hysteresis !== false, shift, minThreshold: useRgb ? 18 : 16 };
       if (useRgb) { aopts.refRgb = ref.rgb; aopts.curRgb = cur.rgb; }
       const r = DartLocator.analyze(ref.g, cur.g, cur.w, cur.h, box, aopts);
+      // Board-Maske: Spitzen weit außerhalb des Boards (Reflexe, Flights) verwerfen.
+      if (r) {
+        const u = this.undist({ x: r.tip.x / sc, y: r.tip.y / sc }), bt = Homography.apply(this.H, u.x, u.y);
+        if (Math.hypot(bt.x - BOARD.cx, bt.y - BOARD.cy) > (R.boardMaxR ?? 100)) return null;
+      }
       if (r) {
         let tipP = r.tip, subpx = 0;
         const axLen = Math.hypot(r.flightEnd.x - r.tip.x, r.flightEnd.y - r.tip.y);
@@ -5897,7 +5934,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           markOnBoard(null, true);
         }
       });
-      slot.engine = engine;
+      slot.engine = engine; (window.__serieSlots ||= {})[slot.id] = slot;
       if (slot.refResetBtn) slot.refResetBtn.onclick = () => engine.newTurn();
       if (slot.autoBtn) slot.autoBtn.onclick = () => { lastActiveSlot = slot; engine.autoCalibrate(); };
       if (slot.fineBtn) slot.fineBtn.onclick = () => { lastActiveSlot = slot; engine.fineAdjustCalibration(); };
@@ -6611,5 +6648,33 @@ setTimeout(usbOnly,600); setTimeout(usbOnly,2000);
 })();
 </script>
 
+<script id="serie-recorder">
+const crcT=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
+function makeZip(files){const parts=[],dir=[];let off=0;const te=new TextEncoder();
+const head=(len,f)=>{const b=new Uint8Array(len),v=new DataView(b.buffer);f(v);return b};
+for(const{name,data}of files){const n=te.encode(name);let c=~0;for(const x of data)c=crcT[(c^x)&255]^(c>>>8);c=~c>>>0;
+const com=(v,o)=>{v.setUint16(o,20,true);v.setUint16(o+2,0x800,true);v.setUint32(o+10,c,true);v.setUint32(o+14,data.length,true);v.setUint32(o+18,data.length,true);v.setUint16(o+22,n.length,true)};
+parts.push(head(30,v=>{v.setUint32(0,0x04034b50,true);com(v,4)}),n,data);
+dir.push(head(46,v=>{v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);com(v,6);v.setUint32(42,off,true)}),n);off+=30+n.length+data.length}
+const size=dir.reduce((a,b)=>a+b.length,0);
+return new Blob([...parts,...dir,head(22,v=>{v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,size,true);v.setUint32(16,off,true)})],{type:'application/zip'})}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
+(()=>{const box=document.createElement('div');box.id='serie-box';document.head.insertAdjacentHTML('beforeend','<style>#serie-box{position:fixed;left:12px;bottom:84px;z-index:99999;width:250px;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;border:1px solid #ffffff24;border-radius:16px;background:#171e2ef2;color:#f4f7fb;box-shadow:0 10px 30px #0008;font:13px system-ui,sans-serif}#serie-box b,#serie-box button:nth-of-type(1),#serie-box button:nth-of-type(4){grid-column:1/-1}#serie-box button{min-height:42px;border:1px solid #ffffff24;border-radius:10px;background:#232c42;color:inherit;font-weight:700;cursor:pointer}#serie-box button:nth-of-type(1){background:#4ce0a0;color:#06130d;font-size:15px}#serie-box.min{width:auto}#serie-box.min>:not(:last-child){display:none}</style>');
+box.innerHTML='<b style="width:100%"></b><button></button><button>Neue Serie</button><button>Serien-ZIP speichern</button><button>▾ Serienaufnahme</button>';document.body.appendChild(box);
+const[info,shot,next,save]=box.children,files=[],ann=[],run=Date.now().toString(36);let serie=1,step=0,busy=false,dirty=false;
+const paint=m=>{info.textContent=m||`Serie ${serie} · ${ann.length} Bilder`;shot.textContent=step?`📷 nach Dart ${step}`:'📷 Leeres Board'};
+shot.onclick=async()=>{if(busy)return;busy=true;try{
+const cams=['webcam','webcam-right','webcam-third'].map((id,i)=>({v:document.getElementById(id),s:(window.__serieSlots||{})[['left','right','third'][i]],n:i+1}));
+if(cams.some(c=>!c.v||!c.v.videoWidth))return paint('Alle 3 Kameras müssen laufen.');
+for(const c of cams){c.c=document.createElement('canvas');c.c.width=c.v.videoWidth;c.c.height=c.v.videoHeight;c.c.getContext('2d').drawImage(c.v,0,0)}
+const group=`${run}_s${String(serie).padStart(3,'0')}`,shots=[];
+for(const c of cams){const blob=await new Promise(r=>c.c.toBlob(r,'image/jpeg',.97)),path=`series/${group}/step${step}_Kamera${c.n}.jpg`,e=c.s&&c.s.engine;let cal=null;
+if(e&&e.Hinv&&e.camSize)cal={coordinateSpace:'distorted-image',pts:CALIB_TARGETS.map(t=>{const q=e.dist(Homography.apply(e.Hinv,t.x,t.y));return{x:q.x/e.camSize.w,y:q.y/e.camSize.h}})};
+shots.push([{name:path,data:new Uint8Array(await blob.arrayBuffer())},{path,camera:`Kamera ${c.n}`,captureGroup:group,step,width:c.c.width,height:c.c.height,darts:[],rev:step===0,cal}])}
+for(const[f,a]of shots){files.push(f);ann.push(a)}step++;dirty=true;paint(shots.some(x=>!x[1].cal)?'Gespeichert, aber nicht alle Kameras sind kalibriert!':'')}finally{busy=false}};
+next.onclick=()=>{if(step){serie++;step=0}paint()};
+save.onclick=()=>{if(!ann.length)return;download(makeZip([...files,{name:'annotations.json',data:new TextEncoder().encode(JSON.stringify({format:'dart-ai-annotations',version:3,annotations:ann}))}]),`dart-serien-${run}.zip`);dirty=false};
+box.lastElementChild.onclick=()=>box.classList.toggle('min');box.classList.add('min');addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});paint()})();
+</script>
 </body>
 </html>

@@ -10,10 +10,10 @@
 *{box-sizing:border-box}body{margin:0;min-height:100vh;padding:28px 16px 36px;background:radial-gradient(850px 460px at 12% -8%,rgba(76,224,160,.13),transparent 62%),radial-gradient(850px 460px at 95% 0,rgba(91,220,255,.12),transparent 60%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .wrap{width:min(1020px,100%);margin:auto}header{text-align:center;margin:10px 0 25px}.logo{font-size:42px}h1{font-size:clamp(1.7rem,4vw,2.25rem);margin:4px 0 8px}header p{max-width:720px;margin:auto;color:var(--muted);line-height:1.6}
 .flow{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:9px;margin:22px 0 25px}.step{border:1px solid var(--line);background:var(--panel);padding:8px 13px;border-radius:99px;font-size:.86rem;font-weight:700}.arrow{color:var(--green);font-weight:900}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card{display:flex;flex-direction:column;gap:13px;padding:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,rgba(255,255,255,.035),transparent 55%),var(--panel);box-shadow:0 12px 35px rgba(0,0,0,.22)}.card .ico{font-size:2.2rem}.card h2{font-size:1.25rem;margin:0}.version{font-size:.84rem;font-weight:750;color:var(--green)}.trainer .version{color:var(--cyan)}.card p,.card li{color:var(--muted);font-size:.91rem;line-height:1.58}.card p{margin:0}.card ul{margin:0;padding-left:20px}.btn{display:block;margin-top:auto;padding:13px 15px;text-align:center;text-decoration:none;font-weight:800;border-radius:11px;border:1px solid rgba(76,224,160,.48);background:rgba(76,224,160,.12);color:var(--green)}.trainer .btn{border-color:rgba(91,220,255,.48);background:rgba(91,220,255,.11);color:var(--cyan)}.btn:hover,.download a:hover{filter:brightness(1.2)}.filename{text-align:center;color:var(--muted);font-size:.76rem;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.card{display:flex;flex-direction:column;gap:13px;padding:22px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,rgba(255,255,255,.035),transparent 55%),var(--panel);box-shadow:0 12px 35px rgba(0,0,0,.22)}.card .ico{font-size:2.2rem}.card h2{font-size:1.25rem;margin:0}.version{font-size:.84rem;font-weight:750;color:var(--green)}.trainer .version{color:var(--cyan)}.card p,.card li{color:var(--muted);font-size:.91rem;line-height:1.58}.card p{margin:0}.card ul{margin:0;padding-left:20px}.btn{display:block;margin-top:auto;padding:13px 15px;text-align:center;text-decoration:none;font-weight:800;border-radius:11px;border:1px solid rgba(76,224,160,.48);background:rgba(76,224,160,.12);color:var(--green)}.trainer .btn{border-color:rgba(91,220,255,.48);background:rgba(91,220,255,.11);color:var(--cyan)}.btn:hover,.download a:hover{filter:brightness(1.2)}.filename{text-align:center;color:var(--muted);font-size:.76rem;overflow-wrap:anywhere}
 .download{margin-top:17px;padding:19px 21px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}.download h2{font-size:1.05rem;margin:0 0 8px}.download p{color:var(--muted);font-size:.88rem;line-height:1.55;margin:0 0 12px}.download a{display:inline-block;color:var(--green);font-weight:800;text-decoration:none;border:1px solid rgba(76,224,160,.4);border-radius:10px;padding:10px 14px;background:rgba(76,224,160,.08)}
 .note{margin-top:16px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(0,0,0,.18);color:var(--muted);font-size:.86rem;line-height:1.65}.note b{color:var(--text)}footer{text-align:center;color:var(--muted);font-size:.76rem;margin-top:20px}
-@media(max-width:720px){body{padding:20px 12px 30px}.grid{grid-template-columns:1fr}.card{padding:19px}.flow{gap:7px}.step{font-size:.78rem}}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}.card .btn{margin-top:auto}@media(max-width:720px){body{padding:20px 12px 30px}.grid{grid-template-columns:1fr}.card{padding:19px}.flow{gap:7px}.step{font-size:.78rem}}
 </style>
 </head>
 <body>
@@ -33,7 +33,7 @@
   <article class="card camera">
     <div class="ico" aria-hidden="true">🎥</div>
     <h2>Kamera-App</h2>
-    <div class="version">Dartly Arena v1.16 · Offline-Prüflabor</div>
+    <div class="version">Dartly Arena v1.17 · Offline-Prüflabor</div>
     <p>Steuert die USB-Kameras und verbindet die Dartspitzen-Erkennung mit Kalibrierung und gewichteter Mehrkamera-Fusion.</p>
     <ul>
       <li>Bis zu drei USB-Kameras mit automatischer Zuordnung</li>
@@ -43,6 +43,15 @@
     </ul>
     <a class="btn" href="camera_tablet.html">🎥 Kamera-App öffnen</a>
     <div class="filename">Datei: <strong>camera_tablet.html</strong></div>
+  </article>
+  <article class="card camera">
+    <div class="ico" aria-hidden="true">✏️</div>
+    <h2>Annotation</h2>
+    <div class="version">Testdaten-Editor für Serien</div>
+    <p>Prüft die Aufnahmeserien und setzt die Dartspitzen Schritt für Schritt.</p>
+    <ul><li>Serien-ZIP laden und speichern</li><li>Spitzen aus dem vorherigen Schritt übernehmen</li><li>Zoom für genaues Setzen</li></ul>
+    <a class="btn" href="annotation.html">✏️ Annotation öffnen</a>
+    <div class="filename">Datei: <strong>annotation.html</strong></div>
   </article>
   <article class="card trainer">
     <div class="ico" aria-hidden="true">🧠</div>
@@ -70,9 +79,9 @@
   2. Aufnahmen im Datensatzbereich der Kamera-App als ZIP exportieren.<br>
   3. Im AI Trainer die ZIP-Datei laden, Bilder und Dartspitzen prüfen und Annotationen bestätigen.<br>
   4. Das bestätigte TRAIN-Material zum Training verwenden und die Ergebnisse auf den getrennten TEST-Bildern bewerten.<br><br>
-  <b>Installation:</b> Lege <code>index.html</code>, <code>camera_tablet.html</code>, <code>ai_trainer.html</code> und <code>2026-12-28.zip</code> in denselben Ordner. Öffne anschließend <code>index.html</code>. Für Kamerazugriff im Browser kann ein sicherer Kontext (HTTPS oder localhost) erforderlich sein.
+  <b>Installation:</b> Lege <code>index.html</code>, <code>camera_tablet.html</code>, <code>ai_trainer.html</code>, <code>annotation.html</code> und <code>2026-12-28.zip</code> in denselben Ordner. Öffne anschließend <code>index.html</code>. Für Kamerazugriff im Browser kann ein sicherer Kontext (HTTPS oder localhost) erforderlich sein.
 </section>
-<footer>Dartly Arena v1.16 · AI Trainer v1.4 TIP-ONLY · Offline-Prüflabor</footer>
+<footer>Dartly Arena v1.17 · AI Trainer v1.4 TIP-ONLY · Offline-Prüflabor</footer>
 </main>
 </body>
 </html>
