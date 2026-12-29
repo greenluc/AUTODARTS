@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Unified Dart AI Trainer 1.6 – Tip-only · Gruppen-Training</title>
+<title>Unified Dart AI Trainer 1.4 – Tip-only</title>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
@@ -82,15 +82,15 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <body>
 <div style="max-width:1250px;margin:0 auto 10px;background:linear-gradient(100deg,rgba(0,255,136,.13),rgba(77,171,247,.08));border:1px solid rgba(0,255,136,.35);border-radius:14px;padding:12px 14px">
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between">
-    <div><b style="font-size:1.05rem">🎯 Unified Dart AI Trainer 1.5 · TIP-ONLY</b>
-    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Dartly Arena 1.13 Voranschreitet: gewichtete 2-von-3-Fusion, 3 Kamerabilder/Aufnahme, separat annotierbar · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt · kein Flight mehr</div></div>
-    <span style="background:#00ff88;color:#04120a;font-weight:800;font-size:.7rem;letter-spacing:.08em;padding:4px 10px;border-radius:99px">v1.6 TIP-ONLY · GROUP-SAFE SPLIT</span>
+    <div><b style="font-size:1.05rem">🎯 Unified Dart AI Trainer 1.4 · TIP-ONLY</b>
+    <div style="color:#8a8d9b;font-size:.8rem;margin-top:2px">Dartly Arena 1.12: 3 Kamerabilder/Aufnahme, separat annotierbar · ZIP/YOLO-Prüfung · nur Geprüftes wird trainiert · Nur die <b style="color:#fff">Spitze</b> wird erkannt · kein Flight mehr</div></div>
+    <span style="background:#00ff88;color:#04120a;font-weight:800;font-size:.7rem;letter-spacing:.08em;padding:4px 10px;border-radius:99px">v1.4 TIP-ONLY</span>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
     <button class="btn ac" id="v13-yolo" type="button">🔎 YOLO / data.yaml / ZIP gründlich prüfen</button>
     <label for="target-count">Trainingsziel: <input type="number" id="target-count" min="1" max="1000000" step="1" value="1000" style="width:110px" aria-label="Zielzahl geprüfter Trainingsbilder"></label>
     <button class="btn" id="v13-1000" type="button">📸 Fortschritt anzeigen</button>
-    <span id="v13-status" class="sm" role="status">Bereit. ZIPs aus Dartly Arena 1.14 und ältere Kamera-ZIPs (Bilder + annotations.json + Kalibrierung + data.yaml + YOLO-Labels) werden erkannt.</span>
+    <span id="v13-status" class="sm" role="status">Bereit. ZIPs aus Dartly Arena 1.12 und ältere Kamera-ZIPs (Bilder + annotations.json + Kalibrierung + data.yaml + YOLO-Labels) werden erkannt.</span>
   </div>
   <div id="v13-report" class="sm" style="margin-top:8px;line-height:1.55"></div>
 </div>
@@ -112,7 +112,7 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <input type="file" id="i-zip" accept=".zip" hidden><input type="file" id="i-imgs" accept="image/*" multiple hidden><input type="file" id="i-json" accept=".json" hidden></div>
 <div class="card"><h2>🖼️ Galerie &amp; Übersicht</h2>
 <div class="ov"><div><div class="st"><div>TRAIN<b id="n-tr">0</b></div><div>TEST<b id="n-va">0</b></div><div>Darts<b id="n-d">0</b></div><div>kalibriert<b id="n-c">0</b></div></div>
-<p class="sm" id="light" style="margin-top:6px"></p><p class="sm" id="caminfo" style="margin-top:2px"></p><p class="sm">TEST-Bilder werden nur bewertet; der Button teilt ganze Aufnahmegruppen (alle Kameras derselben Aufnahme bleiben gemeinsam in TRAIN oder TEST). Ziel sind ungefähr 7,5 % TEST; gruppenbedingt kann der Anteil etwas höher liegen. So gibt es kein Kamera-Bild-Leakage zwischen TRAIN und TEST. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Die drei Kamerabilder einer Aufnahme bleiben in der Galerie gruppiert, einzeln annotierbar und behalten jeweils ihre eigene Kalibrierung.</p></div>
+<p class="sm" id="light" style="margin-top:6px"></p><p class="sm" id="caminfo" style="margin-top:2px"></p><p class="sm">TEST-Bilder werden nur bewertet; der Button verteilt alle Bilder auf TRAIN und ungefähr 7,5 % TEST. Ähnliche oder doppelte Bilder werden nicht entfernt. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Die drei Kamerabilder einer Aufnahme bleiben in der Galerie gruppiert, einzeln annotierbar und behalten jeweils ihre eigene Kalibrierung.</p></div>
 <div style="flex:0 0 150px"><canvas id="cov" width="150" height="150"></canvas><p class="sm">Abdeckung: <span style="color:#00ff88">TRAIN</span> <span style="color:#ffd43b">TEST</span></p></div></div>
 <div class="row"><select id="flt" style="width:auto"><option value="all">Alle Bilder</option><option value="unrev">Ungeprüft</option><option value="train">Nur TRAIN</option><option value="val">Nur TEST</option><option value="none">Ohne Annotation</option><option value="auto">Nur Vorschläge (⚙)</option><option value="0">Licht: dunkel</option><option value="1">Licht: mittel</option><option value="2">Licht: hell</option><option value="cam1">📷 Kamera 1</option><option value="cam2">📷 Kamera 2</option><option value="cam3">📷 Kamera 3</option><option value="cam0">Kamera unbekannt</option></select><button class="btn" id="b-split">🔀 Neu aufteilen · ca. 7,5 % TEST</button></div>
 <p class="sm" id="group-count"></p><div class="group-gal" id="groupgal"></div><h2>Einzelbilder – direkt anwählbar</h2>
@@ -999,9 +999,6 @@ function chart(){const c=$('chart'),x=c.getContext('2d');x.clearRect(0,0,c.width
 
 async function trainModel(m,size){
  cleanDataset();
- const groupSplit=new Map(),mixedGroups=new Set();
- ds.forEach(it=>{const g=captureGroupOf(it);if(!g)return;const s=it.split==='val'?'val':'train';if(groupSplit.has(g)&&groupSplit.get(g)!==s)mixedGroups.add(g);else groupSplit.set(g,s)});
- if(mixedGroups.size)return log(`Training gestoppt: ${mixedGroups.size} Aufnahmegruppe(n) liegen gleichzeitig in TRAIN und TEST (${[...mixedGroups].slice(0,5).join(', ')}). Bitte zuerst „Neu aufteilen“ ausführen; ganze Kameragruppen bleiben dann zusammen.`);
  const stride=2,hs=size/stride,lr=+$('lr').value||.0005,E=+$('ep').value||120,B=+$('bs').value||4,aug=$('aug').checked;
  const baseTr=units(m,'train'),va=units(m,'val'),tr=baseTr.flatMap(u=>Array.from({length:Math.max(1,Math.min(4,1+Math.floor((u.it.hardScore||0)/2)))},()=>u)),skip=ds.filter(i=>i.auto&&done(i).length).length;
  pool=ds.filter(i=>i.split==='train'&&!i.auto&&i.rev).flatMap(it=>done(it).map(d=>({it,d})));
@@ -1320,18 +1317,13 @@ const path=`images/${it.split==='val'?'val':'train'}/${camDir}${String(manifest.
 };
 function splitAllImages(){
  lightClasses();
- const wanted=ds.length>1?Math.min(ds.length-1,Math.max(1,Math.round(ds.length*.075))):0;
+ const wanted=ds.length>1?Math.min(ds.length-1,Math.round(ds.length*.075)):0;
  const rank=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
- // Ganze Aufnahmegruppen sind die Split-Einheit; nie einzelne Kamerabilder derselben Aufnahme trennen.
- const unitMap=new Map();
- ds.forEach((d,i)=>{const g=captureGroupOf(d)||`__single_${i}`;if(!unitMap.has(g))unitMap.set(g,{key:g,items:[]});unitMap.get(g).items.push(d)});
- const units=[...unitMap.values()].sort((a,b)=>rank(a.key)-rank(b.key)||a.key.localeCompare(b.key));
- const testSet=new Set();let selected=0;
- for(const u of units){if(selected>=wanted)break;if(selected+u.items.length>=ds.length)continue;u.items.forEach(d=>testSet.add(d));selected+=u.items.length}
+ const testSet=new Set(ds.map((d,i)=>({d,i,k:rank((d.archivePath||d.name)+'#'+i)})).sort((a,b)=>a.k-b.k||a.i-b.i).slice(0,wanted).map(x=>x.d));
  let trainImages=0,testImages=0;
  ds.forEach(d=>{d.split=testSet.has(d)?'val':'train';if(d.split==='val')testImages++;else trainImages++});
  const pct=ds.length?100*testImages/ds.length:0;
- log(`Gruppen-Split abgeschlossen: ${units.length} Aufnahmegruppen · ${trainImages} TRAIN · ${testImages} TEST (${pct.toFixed(1)} %, Ziel ca. 7,5 %). Alle Kamerabilder einer Aufnahme bleiben zusammen.`);
+ log(`Split abgeschlossen: alle ${ds.length} Bilder behalten und zugeordnet · ${trainImages} TRAIN · ${testImages} TEST (${pct.toFixed(1)} %, Ziel 7,5 %). Ähnliche/identische Bilder wurden nicht entfernt.`);
  updateUI();
 }
 $('b-split').onclick=splitAllImages;
@@ -1671,7 +1663,7 @@ async function yoloCheckLight(file){
     setStatus("ZIP erkannt ("+imgs+" Bilder) – Import läuft.");
   }catch(e){}
 }
-window.DartTrainer13={version:"1.5",thousandReport:thousandReport,yoloCheck:yoloCheck};
+window.DartTrainer13={version:"1.3",thousandReport:thousandReport,yoloCheck:yoloCheck};
 })();
 </script>
 

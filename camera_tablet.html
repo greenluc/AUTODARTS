@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Dartly Arena – Control Center v1.14 – Voranschreitet</title>
-    <meta name="app-version" content="v1.14">
+    <title>Dartly Arena – Control Center v1.17 – Offline-Prüflabor</title>
+    <meta name="app-version" content="v1.17">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -934,7 +934,12 @@
         .dart-pos:not(.latest) .hit-coord { display: none; }
         @media (max-width: 980px) { .page .results-layout { grid-template-columns: 1fr; } .workspace { padding: 12px 12px 0; } }
         @media (max-width: 700px) { .toolbar-group.push { margin-left: 0; } .panel { padding: 14px; } }
-    </style>
+    .score-pick{margin:auto;background:#111a24;color:#fff;border:1px solid #2b3b4d;border-radius:16px;padding:16px;width:min(440px,94vw);max-height:92dvh}
+.score-pick::backdrop{background:#000a}.score-pick h3{margin:0 0 10px}
+.sp-row{display:flex;gap:8px;margin-top:8px}.sp-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}
+.score-pick button{flex:1;min-height:48px;border-radius:10px;border:1px solid #2b3b4d;background:#1b2836;color:#fff;font-size:1.05rem}
+.score-pick button[aria-pressed="true"]{background:#19c37d;color:#04140c;font-weight:700}
+</style>
 </head>
 <body>
 
@@ -1120,6 +1125,7 @@
               <div class="dart-tile" data-i="2" role="button" tabindex="0" aria-label="Dart 3 korrigieren"><small>Dart 3</small><strong class="dt-score">—</strong><span class="dt-label">frei</span></div>
               <div class="dart-tile dart-tile-sum"><small>Aufnahme</small><strong id="tiles-sum">0</strong><span>Punkte</span></div>
             </div>
+            <p class="opt-note" id="board-ds-info" aria-live="polite"></p>
             <div class="results-layout">
               <div class="hub-card board-card">
                 <div class="board-heading"><h3>Dartboard</h3><span class="board-live"><i></i> LIVE</span></div>
@@ -1207,6 +1213,7 @@
         <!-- ===================== SEITE 5: ANALYSE & REFERENZ ===================== -->
         <section class="screen-panel" id="tools-screen">
           <div class="page">
+            <div class="action-row"><button class="btn-action btn-danger" id="analysis-reset" type="button">Analyse auf Null setzen</button></div>
             <div hidden>
               <input type="file" id="video-upload-input" accept="video/*" style="display: none;">
               <input type="file" id="image-upload-input" accept="image/*" style="display: none;">
@@ -1247,7 +1254,15 @@
                     </div>
             </div>
             <div class="panel">
-              <div class="panel-head"><h3>Version &amp; Änderungen</h3><p>Aktuell: <b id="app-version-big"></b>. Beim Öffnen räumt die Seite alte Cache-Reste auf und lädt sich komplett neu, sobald eine neuere Version vorliegt. Kalibrierungen und Datensatz bleiben dabei erhalten.</p></div>
+              <section class="panel" id="offline-dataset-lab" style="margin:14px 0;padding:16px;border:1px solid rgba(0,255,136,.28);border-radius:14px;background:rgba(22,27,46,.78)">
+  <div class="panel-head"><h3>Offline-Prüflabor · ZIP ohne KI-Modell</h3><p>Prüft die 57 Testbilder, Annotationen und Kalibrierungsdaten direkt im Browser. Die Prüfung kontrolliert die Datenintegrität, nicht die tatsächliche Erkennung.</p></div>
+  <label for="offline-zip-input" class="btn-action btn-primary" style="display:inline-block;cursor:pointer">2026-12-28.zip auswählen</label>
+  <input id="offline-zip-input" type="file" accept=".zip,application/zip" style="display:none">
+  <div id="offline-zip-status" role="status" style="margin-top:12px;color:#cbd5e1">Noch kein ZIP ausgewählt.</div>
+  <div id="offline-zip-results" style="margin-top:10px"></div>
+  <p style="margin-top:10px;color:#fbbf24;font-size:12px">Wichtig: Ein bestandener ZIP-Test bedeutet nicht, dass Dartspitzen innerhalb von 1 mm erkannt werden. Dafür muss ein unabhängiger klassischer Bildverarbeitungsdetektor gegen die Annotationen laufen; die ZIP-Datei enthält keine leeren Referenzbilder für eine reine Differenzbild-Erkennung.</p>
+</section>
+<div class="panel-head"><h3>Version &amp; Änderungen</h3><p>Aktuell: <b id="app-version-big"></b>. Beim Öffnen räumt die Seite alte Cache-Reste auf und lädt sich komplett neu, sobald eine neuere Version vorliegt. Kalibrierungen und Datensatz bleiben dabei erhalten.</p></div>
               <ol class="changelog" id="changelog-list"></ol>
               <div class="action-row"><button class="btn-action" id="btn-force-reload" type="button">Jetzt neu laden (Cache leeren)</button></div>
             </div>
@@ -1259,8 +1274,11 @@
     <!-- SCRIPT CONTAINER -->
     <script>
 /* ===== Dartly Arena – Version & Cache-Update ===== */
-const APP_VERSION = 'v1.14';
+const APP_VERSION = 'v1.17';
 const CHANGELOG = [
+  ['v1.17', 'Raster-Eingabe zur Wurfkorrektur, Datensatzstatus im Trefferbild, Analyse auf Null, Datensatzbilder ohne eingezeichnete Marker'],
+  ['v1.16', 'Offline-Prüflabor: ZIP-Datensatz direkt im Browser strukturell prüfen; Annotationen, Bilddateien, Gruppen, Kalibrierungen und Koordinaten validieren. Keine KI-Modell-Abhängigkeit für die ZIP-Prüfung. Diese Prüfung ist ausdrücklich kein Nachweis der Dartspitzen-Erkennungsgenauigkeit.'],
+  ['v1.15', 'Qualitätssicherung: Fusion zählt nur echte Strahl-Triangulationen als trianguliert; ungültige/fehlende Strahlen werden ausdrücklich als unsicher markiert statt als scheinbar bestätigte Mehrkamera-Messung ausgegeben. Sektorabhängige Sichtgewichtung und robuste Ausreißerprüfung beibehalten; Testdatensatz 57 Bilder / 19 Gruppen dokumentiert, drei auffällige Annotationen bleiben von automatischem Training ausgeschlossen.'],
   ['v1.14', 'Voranschreitet: wartet nach zwei bestätigenden Kameras kurz auf die dritte Ansicht; sektorabhängige Kameragewichtung (z. B. Kamera an der 20 bei 20er-Treffern); Einzelkamera-Rettung ab 75 % weiterhin ausdrücklich unsicher; weniger Paarberechnungen bei bereits stabiler 3-Kamera-Fusion; kleinerer roter Trefferpunkt mit stärkerem weißen Rand.'],
   ['v1.13', 'Voranschreitet: 2-von-3-Fusion bereits nach zwei passenden Kameras mit kurzem Nachzüglerfenster; stärkere Konfidenz-, Zuverlässigkeits- und Geometriegewichtung; engere Paarstreuung; kleinere rote Trefferpunkte mit weißem Rand; Einzelkamera bleibt bis zur Rettungsprüfung ausdrücklich unsicher'],
   ['v1.12', 'Trefferbild: jede der drei Dart-Kacheln direkt korrigierbar; Aufnahme- und Gesamtsumme, letzter Treffer, Wurfliste und Statistik werden bei jeder Korrektur synchron aktualisiert · ZIP-Übergabe an den KI-Trainer mit Annotationen und 19-Punkt-Kalibrierung'],
@@ -3763,7 +3781,7 @@ class ScoreFeedback {
 
 const Dataset = {
   open() { return new Promise((ok, fail) => { const r = indexedDB.open('autodarts-dataset', 1); r.onupgradeneeded = () => r.result.createObjectStore('frames', { keyPath: 'id', autoIncrement: true }); r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); }); },
-  async tx(mode, fn) { const db = await this.open(); return new Promise((ok, fail) => { const t = db.transaction('frames', mode), req = fn(t.objectStore('frames')); t.oncomplete = () => { db.close(); ok(req.result); }; t.onerror = () => fail(t.error); }); },
+  async tx(mode, fn) { const db = await this.open(); return new Promise((ok, fail) => { const t = db.transaction('frames', mode), req = fn(t.objectStore('frames')); t.oncomplete = () => { db.close(); ok(req.result); if (mode === 'readwrite') window.dispatchEvent(new Event('dartly-dataset')); }; t.onerror = () => fail(t.error); }); },
   add(blob, meta) { return this.tx('readwrite', st => st.add({ blob, t: Date.now(), meta: meta || null })); },
   addMany(frames) { return this.tx('readwrite', st => { let req; frames.forEach(f => { req = st.add({ blob: f.blob, t: Date.now(), meta: f.meta || null }); }); return req; }); },
   count() { return this.tx('readonly', st => st.count()); },
@@ -5111,6 +5129,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const dsCountMain = $('ds-count-main');
     const updDs = async () => { try { const n = await Dataset.count(); dsCountMain.textContent = `${n} ${n === 1 ? 'Bild' : 'Bilder'} im Datensatz`; } catch (_) {} };
     updDs();
+    const boardDs = async () => { try {
+      const f = await Dataset.all(), ann = f.filter(x => (x.meta?.ann || x.meta?.darts || []).length).length, rev = f.filter(x => x.meta?.rev === true).length;
+      $('board-ds-info').textContent = f.length ? `Datensatz: ${f.length} ${f.length === 1 ? 'Bild' : 'Bilder'} · ${ann} mit Annotationen · ${rev} geprüft` : 'Datensatz: noch keine Bilder';
+    } catch (_) { $('board-ds-info').textContent = 'Datensatzstatus nicht verfügbar'; } };
+    window.addEventListener('dartly-dataset', () => { updDs(); boardDs(); }); boardDs();
+    bindEvent('analysis-reset', 'click', () => { if (!confirm('Alle Messwerte und Statistiken auf null setzen? Kalibrierung und Datensatz bleiben erhalten.')) return; $('stat-reset').click(); document.getElementById('v110-stats-reset')?.click(); });
     const exportDs = async () => {
       if (!(await Dataset.count())) { alert('Noch keine Bilder gespeichert.'); return; }
       const b = await Dataset.exportZip(), u = URL.createObjectURL(b), a = document.createElement('a');
@@ -5211,20 +5235,28 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       $('board-throw-count').textContent = `${list.querySelectorAll('.throw-row').length} Würfe`;
     }
-    function parseScoreCorrection(text) {
-      const t = String(text || '').trim().toUpperCase().replace(/\s+/g, '');
-      if (/^(OUT|MISS|0)$/.test(t)) return { s: 0, m: 1 };
-      if (/^(DBULL|BULLSEYE|BULL|50)$/.test(t)) return { s: 25, m: 2 };
-      if (/^(SBULL|25)$/.test(t)) return { s: 25, m: 1 };
-      const m = t.match(/^([SDT]?)(20|1[0-9]|[1-9])$/); if (!m) return null;
-      return { s: +m[2], m: ({'':1,S:1,D:2,T:3})[m[1]] };
+    function pickScore(old) {
+      return new Promise(done => {
+        const d = document.createElement('dialog'); d.className = 'score-pick'; let m = old.multiplier || 1, result = null;
+        const btn = (t, attr) => `<button type="button" ${attr}>${t}</button>`;
+        d.innerHTML = `<h3>Wurf korrigieren <small>bisher ${old.label}</small></h3><div class="sp-row">${['Single', 'Double', 'Triple'].map((t, i) => btn(t, `data-m="${i + 1}"`)).join('')}</div>`
+          + `<div class="sp-grid">${Array.from({ length: 20 }, (_, i) => btn(i + 1, `data-s="${i + 1}"`)).join('')}</div>`
+          + `<div class="sp-row">${btn('25', 'data-s="25" data-f="1"')}${btn('Bull 50', 'data-s="25" data-f="2"')}${btn('Out', 'data-s="0" data-f="1"')}</div><div class="sp-row">${btn('Abbrechen', 'data-x')}</div>`;
+        const paint = () => d.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.m === m)));
+        d.addEventListener('click', e => {
+          const x = e.target.closest('button'); if (!x) return;
+          if (x.dataset.m) { m = +x.dataset.m; paint(); return; }
+          if (x.dataset.s) result = { s: +x.dataset.s, m: +(x.dataset.f || m) };
+          d.close();
+        });
+        d.addEventListener('close', () => { d.remove(); done(result); });
+        document.body.appendChild(d); paint(); d.showModal();
+      });
     }
-    function correctThrow(row) {
+    async function correctThrow(row) {
       const old = row && row._scoreResult; if (!old) return;
       const entry = stats.darts.find(x => x.clusterId != null && x.clusterId === old.clusterId);
-      const answer = prompt(`Score korrigieren (z. B. S20, D20, T20, 25, 50 oder Out). Bisher: ${old.label} (${old.points} Punkte)`, old.label);
-      if (answer == null) return;
-      const v = parseScoreCorrection(answer); if (!v) { alert('Ungültige Eingabe. Beispiele: S20, D20, T20, 25, 50, Out.'); return; }
+      const v = await pickScore(old); if (!v || row._scoreResult !== old || !row.isConnected) return;
       const { ring, segment, base, multiplier, points, label, subZone, ...scoreMeta } = old;
       const next = Scoring.make(v.s, v.m, { ...scoreMeta, corrected: true, original: old.corrected ? old.original : old.label });
       const delta = next.points - old.points;
@@ -5277,12 +5309,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = w / engine.camSize.w, pt = p => (p ? { x: +(p.x * k).toFixed(1), y: +(p.y * k).toFixed(1) } : null);
         let calPts = null;
         try { const Hi = engine.Hinv || Homography.invert(engine.H); if (Hi && engine.camSize) calPts = CALIB_TARGETS.map(t => { const q = engine.dist(Homography.apply(Hi, t.x, t.y)); return { x: +(q.x / engine.camSize.w).toFixed(6), y: +(q.y / engine.camSize.h).toFixed(6) }; }); } catch (_) {}
-        const rad = Math.max(5, Math.round(Math.min(w, h) * 0.006));
-        cx2.lineWidth = Math.max(1, rad * 0.22); cx2.strokeStyle = '#ff4757';
-        (engine.turnDarts || []).forEach((d, i) => { if (!d.tip) return; const x = d.tip.x * k, y = d.tip.y * k;
-          cx2.beginPath(); cx2.arc(x, y, rad, 0, Math.PI * 2); cx2.stroke();
-          cx2.beginPath(); cx2.moveTo(x - rad * 1.5, y); cx2.lineTo(x - rad * 0.5, y); cx2.moveTo(x + rad * 0.5, y); cx2.lineTo(x + rad * 1.5, y); cx2.moveTo(x, y - rad * 1.5); cx2.lineTo(x, y - rad * 0.5); cx2.moveTo(x, y + rad * 0.5); cx2.lineTo(x, y + rad * 1.5); cx2.stroke();
-        });
+        // v1.17: keine Marker ins Datensatzbild zeichnen (sonst sieht der Test die Lösung)
         const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
         const meta = { screenshot: true, singlePerTurn: true, camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, cal: calPts ? { pts: calPts, coordinateSpace: 'distorted-image', rms: engine.calibrationRms ?? null } : null, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, width: engine.camSize?.w || null, height: engine.camSize?.h || null, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
           darts: engine.turnDarts.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd),
@@ -5413,15 +5440,6 @@ document.addEventListener('DOMContentLoaded', async () => {
           const ann = meta.ann || [];
           if (ann.length !== turn.length || ann.some(a => !a.tipPx || !a.inImage)) throw new Error(`${slot.name}: nicht alle erkannten Spitzen liegen im Bild`);
           if (!meta.cal || meta.cal.pts?.length !== 19 || !meta.calibration?.H) throw new Error(`${slot.name}: Kalibrierung fehlt oder ist unvollständig`);
-          const rad = Math.max(5, Math.round(Math.min(w, h) * 0.006));
-          cx2.lineWidth = Math.max(1, rad * 0.22); cx2.strokeStyle = '#ff4757';
-          ann.forEach((a, i) => {
-            const x = a.tipPx.x, y = a.tipPx.y;
-            cx2.beginPath(); cx2.arc(x, y, rad, 0, Math.PI * 2); cx2.stroke();
-            cx2.beginPath(); cx2.moveTo(x-rad*1.5,y); cx2.lineTo(x-rad*.5,y); cx2.moveTo(x+rad*.5,y); cx2.lineTo(x+rad*1.5,y);
-            cx2.moveTo(x,y-rad*1.5); cx2.lineTo(x,y-rad*.5); cx2.moveTo(x,y+rad*.5); cx2.lineTo(x,y+rad*1.5); cx2.stroke();
-            cx2.strokeStyle = '#ff4757';
-          });
           const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .92)); if (!blob) throw new Error(`${slot.name}: JPEG-Erzeugung fehlgeschlagen`);
           frames.push({ blob, meta });
         }
@@ -5640,6 +5658,16 @@ document.addEventListener('DOMContentLoaded', async () => {
           const used=candidate.used??Math.max(0,src.length-(candidate.rejected||[]).length), avg=src.reduce((a,d)=>a+Math.max(.15,Math.min(1,d.conf||.4)),0)/Math.max(1,src.length);
           return candidate.spreadMm+tri.geometryWeight*(1-(.65*q+.35*v))+2.5*Math.max(0,dets.length-used)+3*(1-avg)+2*(candidate.rejected||[]).length;
         };
+        // v1.15: Eine Mehrkamera-Bestätigung darf nicht aus bloßen 2D-Punktmitteln entstehen.
+        // Wenn weniger als zwei gültige Sehstrahlen vorliegen, bleibt die Rettung ausdrücklich unsicher.
+        if (dets.length < 2) {
+          tri.last = `${n} Kamera-Meldungen, aber nur ${dets.length} gültiger Sehstrahl · keine belastbare Triangulation; Treffer bleibt unsicher`;
+          paintTri();
+          cl.members.forEach(m => { m.rec.confirmed = false; });
+          const single = cl.members[n - 1].res;
+          if (single) { single.unsure = true; single.fused = false; single.triangulated = false; single.cameras = 1; }
+          return;
+        }
         if (dets.length >= 3 && (!f || f.spreadMm > 3.5 || (f.rejected && f.rejected.length))) {
           const allDet=dets.map(m=>({...m.det,conf:cf(m),name:m.slot.name})); let best=null;
           for(let i=0;i<dets.length;i++)for(let j=i+1;j<dets.length;j++){
@@ -6345,12 +6373,12 @@ details.v110-details{border:1px solid var(--glass-border);border-radius:10px;pad
 details.v110-details summary{cursor:pointer;font-weight:700;font-size:.8rem;color:#e8eef8}
 </style>
 
-<button id="v110-toggle" type="button" title="USB-Erkennung, Fusion und Statistik ein-/ausblenden">⚙ 1.14 · USB · Fusion · Statistik</button>
+<button id="v110-toggle" type="button" title="USB-Erkennung, Fusion und Statistik ein-/ausblenden">⚙ 1.15 · USB · Fusion · Statistik</button>
 <div id="v110-root" class="v110-collapsed">
   <div class="v110-banner">
-    <span class="v110-tag">v1.14 · VORANSCHREITET</span>
+    <span class="v110-tag">v1.15 · VORANSCHREITET</span>
     <div><b>USB-Kameraerkennung:</b> Automatische USB-Kameraerkennung mit bevorzugter R3-Auswahl · kein QR-Code / kein Handy-Pairing / kein WebRTC mehr ·
-    <b>2-von-3-Trefferfusion</b> mit Begründung · ehrliche Qualitätsstatistik (Korrekturen zählen nicht als Auto-Treffer).<br>
+    <b>2-von-3-Trefferfusion</b> mit Qualitätsprüfung und Begründung · ehrliche Qualitätsstatistik (Korrekturen zählen nicht als Auto-Treffer).<br>
     <span class="v110-note">Deine bestehende Engine (Kalibrierung, Triangulation, Physik) läuft unverändert weiter – dieses Panel ergänzt sie nur.</span></div>
   </div>
 
@@ -6537,7 +6565,7 @@ document.addEventListener("click",function(e){
   var id=e.target&&e.target.id;
   if(id==="v110-scan")scanCameras();
   if(id==="v110-autoassign")autoAssign();
-  if(id==="v110-stats-reset"){stats=freshStats();saveStats(stats);paintStats()}
+  if(id==="v110-stats-reset"){stats=Object.assign(freshStats(),{images:stats.images});saveStats(stats);paintStats()}
   if(id==="v110-stats-export"){try{navigator.clipboard&&navigator.clipboard.writeText(JSON.stringify(stats,null,2))}catch(err){} var b=$('v110-stats-export'); if(b){var t=b.textContent;b.textContent="✓ Kopiert";setTimeout(function(){b.textContent=t},1500)}}
 });
 if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener){
@@ -6547,6 +6575,39 @@ var _tg=$('v110-toggle'),_rt=$('v110-root'); if(_tg&&_rt)_tg.addEventListener('c
 usbOnly(); paintStats(); mirrorLast();
 window.addEventListener("load",function(){usbOnly(); scanCameras();});
 setTimeout(usbOnly,600); setTimeout(usbOnly,2000);
+})();
+
+// v1.16 Offline ZIP-QA: ZIP central directory + stored/deflate entries, no ML runtime.
+(() => {
+ const input=document.getElementById('offline-zip-input'), status=document.getElementById('offline-zip-status'), out=document.getElementById('offline-zip-results');
+ if(!input||!status||!out)return;
+ const u16=(v,o)=>v.getUint16(o,true),u32=(v,o)=>v.getUint32(o,true);
+ async function unzip(buf){
+  const dv=new DataView(buf);let eocd=-1;
+  for(let i=dv.byteLength-22;i>=Math.max(0,dv.byteLength-65558);i--)if(u32(dv,i)===0x06054b50){eocd=i;break;}
+  if(eocd<0)throw Error('ZIP-Endverzeichnis nicht gefunden');
+  const n=u16(dv,eocd+10),cdOff=u32(dv,eocd+16),files=new Map();let p=cdOff;
+  for(let k=0;k<n;k++){
+   if(u32(dv,p)!==0x02014b50)throw Error('Ungültiger ZIP-Verzeichniseintrag');
+   const method=u16(dv,p+10),csize=u32(dv,p+20),nl=u16(dv,p+28),el=u16(dv,p+30),cl=u16(dv,p+32),lo=u32(dv,p+42),name=new TextDecoder().decode(new Uint8Array(buf,p+46,nl));
+   const lnl=u16(dv,lo+26),lel=u16(dv,lo+28),start=lo+30+lnl+lel,raw=buf.slice(start,start+csize);let data;
+   if(method===0)data=raw;else if(method===8){if(!('DecompressionStream'in window))throw Error('Browser unterstützt ZIP-DEFLATE nicht');const ds=new DecompressionStream('deflate-raw');data=await new Response(new Blob([raw]).stream().pipeThrough(ds)).arrayBuffer();}else throw Error('Nicht unterstützte ZIP-Kompression: '+method);
+   files.set(name,data);p+=46+nl+el+cl;
+  }return files;
+ }
+ input.addEventListener('change',async()=>{
+  const f=input.files&&input.files[0];if(!f)return;status.textContent='ZIP wird lokal im Browser geprüft …';out.textContent='';
+  try{
+   const files=await unzip(await f.arrayBuffer()),ab=files.get('annotations.json');if(!ab)throw Error('annotations.json fehlt');
+   const doc=JSON.parse(new TextDecoder().decode(ab)),a=doc.annotations||[],images=[...files.keys()].filter(x=>/^images\/(train|val)\/Kamera[123]\/.+\.(jpg|jpeg|png)$/i.test(x));
+   const missing=a.filter(x=>!files.has(x.path)),bad=a.filter(x=>!Array.isArray(x.darts)||x.darts.some(d=>!d.tip||!Number.isFinite(d.tip.x)||!Number.isFinite(d.tip.y)||d.tip.x<0||d.tip.x>1||d.tip.y<0||d.tip.y>1)),noCal=a.filter(x=>!x.cal||!Array.isArray(x.cal.H)||x.cal.H.length!==8),groups=new Map();
+   for(const x of a){const g=x.captureGroup||'ohne Gruppe';groups.set(g,(groups.get(g)||0)+1)}
+   const count=a.reduce((s,x)=>s+(x.darts||[]).length,0),rev=a.filter(x=>x.rev===false||x.qaReviewRequired).length,splitOf=x=>String(x.split||((x.path||'').match(/^images\/(train|val)\//i)||[])[1]||'').toLowerCase(),train=a.filter(x=>splitOf(x)==='train').length,val=a.filter(x=>splitOf(x)==='val').length;
+   const ok=images.length===57&&a.length===57&&missing.length===0&&bad.length===0&&noCal.length===0&&groups.size===19;
+   status.textContent=ok?'Datenprüfung bestanden – strukturell vollständig.':'Datenprüfung mit Auffälligkeiten abgeschlossen.';
+   out.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">${[['Bilder',images.length+'/57'],['Annotationen',a.length+'/57'],['Dartspitzen',count],['Aufnahmegruppen',groups.size+'/19'],['TRAIN / VAL',train+' / '+val],['Ohne Freigabe',rev],['Fehlende Bilder',missing.length],['Ungültige Spitzen',bad.length],['Kalibrierung fehlt',noCal.length]].map(([k,v])=>`<div style="padding:10px;border-radius:9px;background:rgba(255,255,255,.06)"><small style="color:#9ca3af">${k}</small><div style="font-weight:700;color:#fff">${v}</div></div>`).join('')}</div><p style="margin-top:10px;color:${ok?'#00ff88':'#fbbf24'}">${ok?'Alle erwarteten Bild- und Annotationseinträge sind vorhanden.':'Bitte ZIP-Inhalt und Annotationen kontrollieren.'}</p>`;
+  }catch(e){status.textContent='ZIP-Prüfung fehlgeschlagen: '+e.message;}
+ });
 })();
 </script>
 
