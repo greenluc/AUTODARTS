@@ -997,12 +997,26 @@ const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i]
 function chart(){const c=$('chart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);const all=[...hist.t,...hist.v.filter(v=>v!=null)];if(!all.length)return;const mx=Math.max(...all),n=hist.t.length;
  [[hist.t,'#00ff88'],[hist.v,'#ffd43b']].forEach(([a,col])=>{x.strokeStyle=col;x.beginPath();let st=0;a.forEach((v,i)=>{if(v==null)return;const X=n>1?i/(n-1)*c.width:0,Y=c.height-v/mx*(c.height-8)-4;st?x.lineTo(X,Y):x.moveTo(X,Y);st=1});x.stroke()})}
 
+// Gibt dem Browser Zeit zum Zeichnen und Reagieren (wird im Hintergrund-Tab nicht so stark gebremst wie Timer)
+const atmen=()=>new Promise(r=>{const c=new MessageChannel();c.port1.onmessage=()=>{c.port1.close();r()};c.port2.postMessage(0)});
+function trainInfo(text){let e=$('train-live');if(!e){e=document.createElement('p');e.id='train-live';e.setAttribute('role','status');e.style.fontWeight='bold';$('b-train').parentElement.after(e)}e.textContent=text}
+async function samples(list,m,size,stride,aug){const out=[];for(const u of list){out.push(sample(u,m,size,stride,aug));await atmen()}return out}
 async function trainModel(m,size){
+  if(training)return;
+  trainInfo('Vorbereitung läuft …');await new Promise(r=>setTimeout(r,50));
+  try{
+   await tf.ready();
+   if(tf.getBackend()!=='webgl'){try{await tf.setBackend('webgl');await tf.ready()}catch(_){}}
+   await runTraining(m,size);
+  }catch(err){console.error(err);const t='Trainingsfehler: '+err.message+' – kleinere Bildgröße oder Batch 2 probieren, dann die Seite neu laden.';trainInfo(t);log(t)}
+  finally{training=false;updateUI()}
+}
+async function runTraining(m,size){
  cleanDataset();
  const stride=2,hs=size/stride,lr=+$('lr').value||.0005,E=+$('ep').value||120,B=+$('bs').value||4,aug=$('aug').checked;
  const baseTr=units(m,'train'),va=units(m,'val'),tr=baseTr.flatMap(u=>Array.from({length:Math.max(1,Math.min(4,1+Math.floor((u.it.hardScore||0)/2)))},()=>u)),skip=ds.filter(i=>i.auto&&done(i).length).length;
  pool=ds.filter(i=>i.split==='train'&&!i.auto&&i.rev).flatMap(it=>done(it).map(d=>({it,d})));
- if(tr.length<4)return log(`Zu wenig Trainingsbilder (${tr.length}). Mit so wenigen Bildern ist keine belastbare Erkennung möglich; bitte mehr unabhängige Aufnahmen annotieren.`);
+ if(tr.length<4)return trainInfo('Zu wenig Trainingsbilder ('+tr.length+'). Erst Bilder laden, prüfen und aufteilen.'),log(`Zu wenig Trainingsbilder (${tr.length}). Mit so wenigen Bildern ist keine belastbare Erkennung möglich; bitte mehr unabhängige Aufnahmen annotieren.`);
  if(va.length<8)log(`WARNUNG: Nur ${va.length} bestätigte Validierungsbeispiele. Für verschiedene Kameras/Dartboards möglichst mindestens 8–12 unabhängige TEST-Bilder aus mehreren Aufnahmeserien ergänzen.`);
  training=true;stopF=false;hist={t:[],v:[]};updateUI();
  let net;
@@ -1011,12 +1025,16 @@ async function trainModel(m,size){
  nets[m]={net,size,stride};
  const patience=Math.max(12,Math.min(30,Math.round(E*.18)));let stale=0,bestVal=Infinity,bestEpoch=0,bestWeights=null;
  log(`Training Unified Dart AI · Focal Heatmap Loss · ${tr.length} bestätigte TRAIN-Bilder, ${va.length} VALIDIERUNGS-Bilder${skip?`, ${skip} Auto-Bilder ausgeschlossen`:''}, ${net.countParams()} Parameter.`);
- try{
-  for(let e=0;e<E&&!stopF;e++){
+  const gpu=tf.getBackend()==='webgl'||tf.getBackend()==='webgpu',info=`Backend ${tf.getBackend()}${gpu?'':' (ohne Grafikkarte: sehr langsam!)'}`;
+  try{
+   trainInfo(`Modell gebaut · ${info} · erster Schritt kann eine Weile dauern …`);await atmen();
+   for(let e=0;e<E&&!stopF;e++){
    shuf(tr);let sum=0,n=0;
-   for(let i=0;i<tr.length;i+=B){const S=tr.slice(i,i+B).map(u=>sample(u,m,size,stride,aug)),{xs,ys}=pack(S,hs);const l=await net.trainOnBatch(xs,ys);xs.dispose();ys.dispose();const lv=Array.isArray(l)?l[0]:l;sum+=lv*S.length;n+=S.length;await tf.nextFrame()}
+   for(let i=0;i<tr.length&&!stopF;i+=B){const t0=performance.now(),S=await samples(tr.slice(i,i+B),m,size,stride,aug),{xs,ys}=pack(S,hs);const l=await net.trainOnBatch(xs,ys);xs.dispose();ys.dispose();const lv=Array.isArray(l)?l[0]:l;sum+=lv*S.length;n+=S.length;const step=Math.floor(i/B)+1,steps=Math.ceil(tr.length/B),sec=(performance.now()-t0)/1000;
+      if(!Number.isFinite(lv))throw new Error('Loss ist keine Zahl (Lernrate senken)');
+      trainInfo(`Epoche ${e+1}/${E} · Schritt ${step}/${steps} · Loss ${lv.toFixed(4)} · ${sec.toFixed(1)} s/Schritt · Rest dieser Epoche ca. ${Math.ceil((steps-step)*sec/60)} min · ${info}`);await atmen()}
    let vl=null;
-   if(va.length){let vs=0,vn=0;for(let i=0;i<va.length;i+=B){const S=va.slice(i,i+B).map(u=>sample(u,m,size,stride,false)),{xs,ys}=pack(S,hs),t=net.evaluate(xs,ys,{batchSize:B});const vv=await t.data();vs+=vv[0]*S.length;vn+=S.length;t.dispose();xs.dispose();ys.dispose()}vl=vs/vn}
+   if(va.length){let vs=0,vn=0;for(let i=0;i<va.length;i+=B){const S=await samples(va.slice(i,i+B),m,size,stride,false),{xs,ys}=pack(S,hs),t=net.evaluate(xs,ys,{batchSize:B});const vv=await t.data();vs+=vv[0]*S.length;vn+=S.length;t.dispose();xs.dispose();ys.dispose()}vl=vs/vn}
    hist.t.push(sum/Math.max(1,n));hist.v.push(vl);chart();const gap=vl==null?null:vl-(sum/Math.max(1,n));
    $('m-train').textContent=(sum/Math.max(1,n)).toFixed(5);$('m-val').textContent=vl==null?'–':vl.toFixed(5);$('m-gap').textContent=gap==null?'–':(gap>=0?'+':'')+gap.toFixed(5);$('m-epoch').textContent=String(e+1);
    $('train-note').textContent=vl==null?'Keine bestätigten Validierungsbilder: nur Trainings-Loss verfügbar.':`Bester Validierungs-Loss: ${bestVal===Infinity?'wird ermittelt':bestVal.toFixed(5)} · Early Stopping nach ${patience} Epochen ohne Verbesserung.`;
@@ -1027,9 +1045,9 @@ async function trainModel(m,size){
    if(va.length>=2&&stale>=patience){log(`Early Stopping: keine Validierungsverbesserung seit ${patience} Epochen.`);break;}
   }
   if(bestWeights){net.setWeights(bestWeights);bestWeights.forEach(w=>w.dispose());bestWeights=null;log(`Bestes Modell aus Epoche ${bestEpoch} wiederhergestellt (Val-Loss ${bestVal.toFixed(5)}).`)}
-  log(stopF?'Training gestoppt.':'Training abgeschlossen.');
- }catch(err){if(bestWeights)bestWeights.forEach(w=>w.dispose());log('Trainingsfehler: '+err.message)}
- training=false;updateUI()}
+  log(stopF?'Training gestoppt.':'Training abgeschlossen.');trainInfo(stopF?'Training gestoppt.':'Training abgeschlossen.');
+ }catch(err){if(bestWeights)bestWeights.forEach(w=>w.dispose());throw err}
+}
 $('b-train').onclick=()=>trainModel(1,+$('size').value);
 $('b-stop').onclick=()=>{stopF=true};
 
