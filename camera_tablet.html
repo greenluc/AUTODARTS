@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Dartly Arena – Control Center v1.17 – Offline-Prüflabor</title>
-    <meta name="app-version" content="v1.17">
+    <title>Dartly Arena – Control Center v1.18</title>
+    <meta name="app-version" content="v1.18">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -940,6 +940,7 @@
 .score-pick button{flex:1;min-height:48px;border-radius:10px;border:1px solid #2b3b4d;background:#1b2836;color:#fff;font-size:1.05rem}
 .score-pick button[aria-pressed="true"]{background:#19c37d;color:#04140c;font-weight:700}
 </style>
+<style>#offline-dataset-lab[hidden]{display:none!important}.hit-dot{stroke:#fff!important;stroke-width:1.8!important;paint-order:stroke}.hit-cross{filter:drop-shadow(0 0 .7px #fff) drop-shadow(0 0 .7px #fff)}</style>
 </head>
 <body>
 
@@ -1131,7 +1132,8 @@
                 <div class="board-heading"><h3>Dartboard</h3><span class="board-live"><i></i> LIVE</span></div>
                 <div class="board-stage"><svg id="dartboard-svg" viewBox="0 0 220 220" role="img" aria-label="Dartboard mit markierten Treffern"></svg></div>
                 <div class="board-legend"><span><i class="legend-hit"></i> Trefferfeld</span><span><i class="legend-point"></i> Einschlagpunkt</span></div>
-                <div class="last-hit-panel"><div><small>Letzter Treffer</small><strong id="board-last-hit">Noch kein Treffer</strong><span class="last-hit-coord" id="board-last-coord">Koordinate: —</span></div><strong class="last-hit-score" id="board-last-score">—</strong></div>
+                <div class="action-row" style="margin:0 0 12px"><button class="btn-action btn-primary" id="ds-finish" type="button" hidden>Aufnahme beenden – 3 Kamerabilder sichern</button></div>
+<div class="last-hit-panel"><div><small>Letzter Treffer</small><strong id="board-last-hit">Noch kein Treffer</strong><span class="last-hit-coord" id="board-last-coord">Koordinate: —</span></div><strong class="last-hit-score" id="board-last-score">—</strong></div>
               </div>
               <div class="hub-card throws-card">
                 <div class="throws-header"><h3>Erkannte Würfe</h3><span class="throw-count" id="board-throw-count">0 Würfe</span></div>
@@ -1180,7 +1182,7 @@
                 <label class="cam-toggle-label"><input type="checkbox" id="ds-auto" checked><span>Auto-Speichern nach 3 Darts</span></label>
                 <span class="opt-note">Bei 3/3 erkannten Darts werden alle drei Kameras aufgenommen. Bei 1–2 erkannten Darts erscheint ein manueller Abschlussbutton; er speichert alle drei Kamerabilder mit den vorhandenen Annotationen, die du im Trainer ergänzen kannst.</span>
               </div>
-              <div class="action-row" style="margin:0 0 12px"><button class="btn-action btn-primary" id="ds-finish" type="button" hidden>Aufnahme beenden – 3 Kamerabilder sichern</button></div>
+              
               <div class="action-row">
                 <button class="btn-action btn-primary" id="ds-export-main" type="button">ZIP laden</button>
                 <button class="btn-action btn-danger" id="ds-clear" type="button">Datensatz leeren</button>
@@ -1254,7 +1256,7 @@
                     </div>
             </div>
             <div class="panel">
-              <section class="panel" id="offline-dataset-lab" style="margin:14px 0;padding:16px;border:1px solid rgba(0,255,136,.28);border-radius:14px;background:rgba(22,27,46,.78)">
+              <section class="panel" id="offline-dataset-lab" hidden style="margin:14px 0;padding:16px;border:1px solid rgba(0,255,136,.28);border-radius:14px;background:rgba(22,27,46,.78)">
   <div class="panel-head"><h3>Offline-Prüflabor · ZIP ohne KI-Modell</h3><p>Prüft die 57 Testbilder, Annotationen und Kalibrierungsdaten direkt im Browser. Die Prüfung kontrolliert die Datenintegrität, nicht die tatsächliche Erkennung.</p></div>
   <label for="offline-zip-input" class="btn-action btn-primary" style="display:inline-block;cursor:pointer">2026-12-28.zip auswählen</label>
   <input id="offline-zip-input" type="file" accept=".zip,application/zip" style="display:none">
@@ -1274,10 +1276,11 @@
     <!-- SCRIPT CONTAINER -->
     <script>
 /* ===== Dartly Arena – Version & Cache-Update ===== */
-const APP_VERSION = 'v1.17';
+const APP_VERSION = 'v1.18';
 const CHANGELOG = [
-  ['v1.17', 'Belichtungsausgleich des Referenzbilds und Board-Maske gegen Fehlfunde, Rauschfilter vor der Differenzbildung. Raster-Eingabe zur Wurfkorrektur, Datensatzstatus im Trefferbild, Analyse auf Null, Datensatzbilder ohne eingezeichnete Marker'],
-  ['v1.16', 'Offline-Prüflabor: ZIP-Datensatz direkt im Browser strukturell prüfen; Annotationen, Bilddateien, Gruppen, Kalibrierungen und Koordinaten validieren. Keine KI-Modell-Abhängigkeit für die ZIP-Prüfung. Diese Prüfung ist ausdrücklich kein Nachweis der Dartspitzen-Erkennungsgenauigkeit.'],
+  ['v1.18', 'Belichtungsausgleich des Referenzbilds und Board-Maske gegen Fehlfunde, Rauschfilter vor der Differenzbildung. Raster-Eingabe zur Wurfkorrektur, Datensatzstatus im Trefferbild, Analyse auf Null, Datensatzbilder ohne eingezeichnete Marker'],
+  ['v1.18', 'Schnellere Erkennung, „Aufnahme beenden“ im Trefferbild, roter Punkt mit weißem Rand'],
+['v1.16', 'Offline-Prüflabor: ZIP-Datensatz direkt im Browser strukturell prüfen; Annotationen, Bilddateien, Gruppen, Kalibrierungen und Koordinaten validieren. Keine KI-Modell-Abhängigkeit für die ZIP-Prüfung. Diese Prüfung ist ausdrücklich kein Nachweis der Dartspitzen-Erkennungsgenauigkeit.'],
   ['v1.15', 'Qualitätssicherung: Fusion zählt nur echte Strahl-Triangulationen als trianguliert; ungültige/fehlende Strahlen werden ausdrücklich als unsicher markiert statt als scheinbar bestätigte Mehrkamera-Messung ausgegeben. Sektorabhängige Sichtgewichtung und robuste Ausreißerprüfung beibehalten; Testdatensatz 57 Bilder / 19 Gruppen dokumentiert, drei auffällige Annotationen bleiben von automatischem Training ausgeschlossen.'],
   ['v1.14', 'Voranschreitet: wartet nach zwei bestätigenden Kameras kurz auf die dritte Ansicht; sektorabhängige Kameragewichtung (z. B. Kamera an der 20 bei 20er-Treffern); Einzelkamera-Rettung ab 75 % weiterhin ausdrücklich unsicher; weniger Paarberechnungen bei bereits stabiler 3-Kamera-Fusion; kleinerer roter Trefferpunkt mit stärkerem weißen Rand.'],
   ['v1.13', 'Voranschreitet: 2-von-3-Fusion bereits nach zwei passenden Kameras mit kurzem Nachzüglerfenster; stärkere Konfidenz-, Zuverlässigkeits- und Geometriegewichtung; engere Paarstreuung; kleinere rote Trefferpunkte mit weißem Rand; Einzelkamera bleibt bis zur Rettungsprüfung ausdrücklich unsicher'],
@@ -1446,7 +1449,7 @@ const DEFAULTS = {
     subpixelMaxPx: 1.5,
     shiftComp: true,        // Kamerawackeln nach dem Einschlag ausgleichen
     refAverage: true,       // Referenzbild aus mehreren Frames mitteln
-    multiFrames: 6,
+    multiFrames: 4,
     multiIntervalMs: 50,
     multiSettleMs: 100,
   },
@@ -4489,10 +4492,11 @@ class AutoDartsEngine {
   }
 
   // Belichtungsausgleich: Referenz kachelweise (80 px, Median) an die Helligkeit des aktuellen Bildes angleichen.
-  matchExposure(ref, cur) {
+  matchExposure(ref, cur, roi) {
     if (!ref || !cur || ref.w !== cur.w || ref.h !== cur.h) return ref;
     const W = ref.w, H = ref.h, S = 80, g = ref.g.slice(), rgb = ref.rgb ? ref.rgb.slice() : ref.rgb;
-    for (let ty = 0; ty < H; ty += S) for (let tx = 0; tx < W; tx += S) {
+    const [rx0, ry0, rx1, ry1] = roi || [0, 0, W, H];
+    for (let ty = ry0 - ry0 % S; ty < ry1; ty += S) for (let tx = rx0 - rx0 % S; tx < rx1; tx += S) {
       const x1 = Math.min(W, tx + S), y1 = Math.min(H, ty + S), q = [];
       for (let y = ty; y < y1; y += 4) for (let x = tx; x < x1; x += 4) q.push((cur.g[y * W + x] + 4) / (ref.g[y * W + x] + 4));
       q.sort((a, b) => a - b);
@@ -4506,12 +4510,12 @@ class AutoDartsEngine {
   }
 
   // Rauschfilter 3x3 (1-2-1) für Grau- und Farbkanäle vor der Differenzbildung.
-  smoothImage(im) {
+  smoothImage(im, roi) {
     if (!im) return im;
     const W = im.w, H = im.h, f = (a, n) => {
       if (!a) return a;
-      const o = a.slice(), r = W * n;
-      for (let y = 1; y < H - 1; y++) for (let p = (y * W + 1) * n, end = (y * W + W - 1) * n; p < end; p++)
+      const o = a.slice(), r = W * n, [x0, y0, x1, y1] = roi || [0, 0, W, H];
+      for (let y = Math.max(1, y0); y < Math.min(H - 1, y1); y++) for (let p = (y * W + Math.max(1, x0)) * n, end = (y * W + Math.min(W - 1, x1)) * n; p < end; p++)
         o[p] = (4 * a[p] + 2 * (a[p - n] + a[p + n] + a[p - r] + a[p + r]) + a[p - r - n] + a[p - r + n] + a[p + r - n] + a[p + r + n]) >> 4;
       return o;
     };
@@ -4520,8 +4524,13 @@ class AutoDartsEngine {
 
   locateDart(blob, cur) {
     const R = this.cfg.refine || {};
-    let ref = R.exposureComp !== false ? this.matchExposure(this.refFull, cur) : this.refFull;
-    if (R.denoise !== false && ref) { ref = this.smoothImage(ref); cur = this.smoothImage(cur); }
+    let ref = this.refFull, roi;
+    if (ref && ref.w === cur.w && ref.h === cur.h) {
+      const b = this.blobBox(blob, cur).box, m = 120;
+      roi = [Math.max(0, Math.floor(b.x0) - m), Math.max(0, Math.floor(b.y0) - m), Math.min(cur.w, Math.ceil(b.x1) + m), Math.min(cur.h, Math.ceil(b.y1) + m)];
+      if (R.exposureComp !== false) ref = this.matchExposure(ref, cur, roi);
+    }
+    if (R.denoise !== false && ref) { ref = this.smoothImage(ref, roi); cur = this.smoothImage(cur, roi); }
     if (ref && ref.w === cur.w && ref.h === cur.h) {
       const { box, seed } = this.blobBox(blob, cur), sc = cur.w / this.camSize.w;
       const Hs = this.Hinv.map((r, i) => (i < 2 ? r.map(v => v * sc) : r.slice()));
@@ -5346,7 +5355,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = w / engine.camSize.w, pt = p => (p ? { x: +(p.x * k).toFixed(1), y: +(p.y * k).toFixed(1) } : null);
         let calPts = null;
         try { const Hi = engine.Hinv || Homography.invert(engine.H); if (Hi && engine.camSize) calPts = CALIB_TARGETS.map(t => { const q = engine.dist(Homography.apply(Hi, t.x, t.y)); return { x: +(q.x / engine.camSize.w).toFixed(6), y: +(q.y / engine.camSize.h).toFixed(6) }; }); } catch (_) {}
-        // v1.17: keine Marker ins Datensatzbild zeichnen (sonst sieht der Test die Lösung)
+        // v1.18: keine Marker ins Datensatzbild zeichnen (sonst sieht der Test die Lösung)
         const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
         const meta = { screenshot: true, singlePerTurn: true, camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, cal: calPts ? { pts: calPts, coordinateSpace: 'distorted-image', rms: engine.calibrationRms ?? null } : null, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, width: engine.camSize?.w || null, height: engine.camSize?.h || null, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
           darts: engine.turnDarts.map(d => ({ label: d.label, points: d.points ?? null, unsure: !!d.unsure, conf: +(d.conf || 0).toFixed(2), tip: pt(d.tip), flight: pt(d.flight), end: pt(d.flightEnd),
@@ -5934,7 +5943,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           markOnBoard(null, true);
         }
       });
-      slot.engine = engine; (window.__serieSlots ||= {})[slot.id] = slot;
+      slot.engine = engine;
       if (slot.refResetBtn) slot.refResetBtn.onclick = () => engine.newTurn();
       if (slot.autoBtn) slot.autoBtn.onclick = () => { lastActiveSlot = slot; engine.autoCalibrate(); };
       if (slot.fineBtn) slot.fineBtn.onclick = () => { lastActiveSlot = slot; engine.fineAdjustCalibration(); };
@@ -6648,33 +6657,5 @@ setTimeout(usbOnly,600); setTimeout(usbOnly,2000);
 })();
 </script>
 
-<script id="serie-recorder">
-const crcT=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
-function makeZip(files){const parts=[],dir=[];let off=0;const te=new TextEncoder();
-const head=(len,f)=>{const b=new Uint8Array(len),v=new DataView(b.buffer);f(v);return b};
-for(const{name,data}of files){const n=te.encode(name);let c=~0;for(const x of data)c=crcT[(c^x)&255]^(c>>>8);c=~c>>>0;
-const com=(v,o)=>{v.setUint16(o,20,true);v.setUint16(o+2,0x800,true);v.setUint32(o+10,c,true);v.setUint32(o+14,data.length,true);v.setUint32(o+18,data.length,true);v.setUint16(o+22,n.length,true)};
-parts.push(head(30,v=>{v.setUint32(0,0x04034b50,true);com(v,4)}),n,data);
-dir.push(head(46,v=>{v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);com(v,6);v.setUint32(42,off,true)}),n);off+=30+n.length+data.length}
-const size=dir.reduce((a,b)=>a+b.length,0);
-return new Blob([...parts,...dir,head(22,v=>{v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,size,true);v.setUint32(16,off,true)})],{type:'application/zip'})}
-function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}
-(()=>{const box=document.createElement('div');box.id='serie-box';document.head.insertAdjacentHTML('beforeend','<style>#serie-box{position:fixed;left:12px;bottom:84px;z-index:99999;width:250px;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px;border:1px solid #ffffff24;border-radius:16px;background:#171e2ef2;color:#f4f7fb;box-shadow:0 10px 30px #0008;font:13px system-ui,sans-serif}#serie-box b,#serie-box button:nth-of-type(1),#serie-box button:nth-of-type(4){grid-column:1/-1}#serie-box button{min-height:42px;border:1px solid #ffffff24;border-radius:10px;background:#232c42;color:inherit;font-weight:700;cursor:pointer}#serie-box button:nth-of-type(1){background:#4ce0a0;color:#06130d;font-size:15px}#serie-box.min{width:auto}#serie-box.min>:not(:last-child){display:none}</style>');
-box.innerHTML='<b style="width:100%"></b><button></button><button>Neue Serie</button><button>Serien-ZIP speichern</button><button>▾ Serienaufnahme</button>';document.body.appendChild(box);
-const[info,shot,next,save]=box.children,files=[],ann=[],run=Date.now().toString(36);let serie=1,step=0,busy=false,dirty=false;
-const paint=m=>{info.textContent=m||`Serie ${serie} · ${ann.length} Bilder`;shot.textContent=step?`📷 nach Dart ${step}`:'📷 Leeres Board'};
-shot.onclick=async()=>{if(busy)return;busy=true;try{
-const cams=['webcam','webcam-right','webcam-third'].map((id,i)=>({v:document.getElementById(id),s:(window.__serieSlots||{})[['left','right','third'][i]],n:i+1}));
-if(cams.some(c=>!c.v||!c.v.videoWidth))return paint('Alle 3 Kameras müssen laufen.');
-for(const c of cams){c.c=document.createElement('canvas');c.c.width=c.v.videoWidth;c.c.height=c.v.videoHeight;c.c.getContext('2d').drawImage(c.v,0,0)}
-const group=`${run}_s${String(serie).padStart(3,'0')}`,shots=[];
-for(const c of cams){const blob=await new Promise(r=>c.c.toBlob(r,'image/jpeg',.97)),path=`series/${group}/step${step}_Kamera${c.n}.jpg`,e=c.s&&c.s.engine;let cal=null;
-if(e&&e.Hinv&&e.camSize)cal={coordinateSpace:'distorted-image',pts:CALIB_TARGETS.map(t=>{const q=e.dist(Homography.apply(e.Hinv,t.x,t.y));return{x:q.x/e.camSize.w,y:q.y/e.camSize.h}})};
-shots.push([{name:path,data:new Uint8Array(await blob.arrayBuffer())},{path,camera:`Kamera ${c.n}`,captureGroup:group,step,width:c.c.width,height:c.c.height,darts:[],rev:step===0,cal}])}
-for(const[f,a]of shots){files.push(f);ann.push(a)}step++;dirty=true;paint(shots.some(x=>!x[1].cal)?'Gespeichert, aber nicht alle Kameras sind kalibriert!':'')}finally{busy=false}};
-next.onclick=()=>{if(step){serie++;step=0}paint()};
-save.onclick=()=>{if(!ann.length)return;download(makeZip([...files,{name:'annotations.json',data:new TextEncoder().encode(JSON.stringify({format:'dart-ai-annotations',version:3,annotations:ann}))}]),`dart-serien-${run}.zip`);dirty=false};
-box.lastElementChild.onclick=()=>box.classList.toggle('min');box.classList.add('min');addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});paint()})();
-</script>
 </body>
 </html>
