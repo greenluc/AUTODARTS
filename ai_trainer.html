@@ -1141,6 +1141,7 @@ $('b-eval').onclick=async()=>{if(!nets[1]&&!customDetector)return;let items=ds.f
  const fn=gt-hit,prec=hit/Math.max(1,hit+fp),rec=hit/Math.max(1,hit+fn),f1=2*prec*rec/Math.max(1e-9,prec+rec),mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0,median=a=>{if(!a.length)return 0;const b=a.slice().sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
  $('ev-prec').textContent=(100*prec).toFixed(1)+'%';$('ev-rec').textContent=(100*rec).toFixed(1)+'%';$('ev-f1').textContent=(100*f1).toFixed(1)+'%';$('ev-fp').textContent=String(fp);$('ev-flight').textContent=hit+'/'+gt;
  $('eval-note').textContent=`${items.length} bestätigte TEST-Bilder · ${gt} echte Darts · ${hit} Spitzen-Treffer · ${fn} übersehen · Spitzenfehler Ø ${mean(tipErr).toFixed(1)} px / Median ${median(tipErr).toFixed(1)} px${boardErr.length?` · kalibrierter Spitzenfehler Ø ${mean(boardErr).toFixed(1)} mm`:''}. Treffergrenze: 2 % der längeren Bildseite. TEST-Auswertung verändert keine Trainingsgewichte.`;
+ qaModel(boardErr,hit,gt,fp);
  log(`TEST: Precision ${(100*prec).toFixed(1)} %, Recall ${(100*rec).toFixed(1)} %, F1 ${(100*f1).toFixed(1)} %, ${fp} Fehlalarme, ${fn} übersehene Darts. Ø Spitzenfehler ${mean(tipErr).toFixed(1)} px.`);
  by.forEach((v,i)=>v.g&&log(`   ${LICO[i]} ${LNAME[i]}: ${v.h}/${v.g} Treffer`));
  byCam.forEach((v,i)=>{if(v.g)log(`   Kamera ${i||'?'}: ${v.h}/${v.g} Spitzen-Treffer`)});
@@ -1201,7 +1202,6 @@ function cleanDataset(){
    const d=it.darts[j],valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
    if(!d||!valid(d.tip)){it.darts.splice(j--,1);bad++}else d.flight=undefined;
   }
-  qaModel(boardErr,hit,gt,fp);
   if(it.darts.length>MAXD){bad+=it.darts.length-MAXD;it.darts=it.darts.slice(0,MAXD)}
  }
  if(cur>=ds.length)cur=ds.length-1;
@@ -1890,6 +1890,42 @@ function qaProtocol(R,withUnsure){
       ...R.darts.flatMap(d=>d.pairs.map(p=>[d.id,`${p.a}-${p.b}`,f(p.d),d.unsure?'unsicher':'sicher'].join(';')))];
     dl(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}),'annotationsqualitaet.csv');
   };
+})();
+</script>
+<script>
+/* ---------- Qualität beim Prüfen + Trainings-Voreinstellungen ---------- */
+function qaForImage(list,index){
+  const it=list[index],id=it&&captureGroupOf(it);if(!id||!camOf(it))return null;
+  const items=list.filter(o=>captureGroupOf(o)===id).map(o=>Object.assign({},o,{rev:true,own:o===it}));
+  if(!it.cal)return{id,rows:[],note:'Dieses Bild ist nicht kalibriert.'};
+  const cam=camOf(it),R=qaEvaluate(items,true,true),f=v=>v.toFixed(1).replace('.',',');
+  if(items.filter(o=>o.cal&&camOf(o)!==cam).length===0)return{id,rows:[],note:'Keine zweite kalibrierte Kamera zum Vergleichen.'};
+  const rows=done(it).map((d,i)=>{
+    const m=R.darts.find(x=>x.m.some(n=>n.cam===cam&&n.nr===i+1));
+    if(!m)return{text:`Marke ${i+1}: ohne Partner – bitte prüfen`,color:'#ff8787'};
+    const p=m.pairs.filter(p=>p.a===cam||p.b===cam),max=Math.max(...p.map(p=>p.d));
+    return{text:`Marke ${i+1}: ${p.map(p=>`zu K${p.a===cam?p.b:p.a} ${f(p.d)} mm`).join(' · ')}${m.unsure?' (Zuordnung unsicher)':''}`,color:max>20?'#ff8787':max>8?'#ffd43b':'#00ff88'};
+  });
+  return{id,rows,note:rows.length?'':'Noch keine Marken in diesem Bild.'};
+}
+(function(){
+  if(typeof document==='undefined')return;
+  const box=document.createElement('div');box.className='sm';$('cnt').parentElement.after(box);
+  const show=()=>{const q=qaForImage(ds,cur);box.textContent='';if(!q)return;
+    const add=(t,c)=>{const e=document.createElement('div');e.textContent=t;if(c)e.style.color=c;box.append(e)};
+    add(`📏 Annotationsqualität Aufnahme ${q.id}`);q.rows.forEach(r=>add(r.text,r.color));if(q.note)add(q.note)};
+  const alt=updateUI;updateUI=function(){const r=alt.apply(this,arguments);show();return r};
+  ['pointerup','pointercancel'].forEach(e=>window.addEventListener(e,()=>setTimeout(show,0)));
+
+  const P={test:['⚡ Schnelltest (läuft es?)',128,3,2,.001,'1'],tablet:['📱 Tablet / schwaches Gerät',128,40,2,.0005,'1'],standard:['⚖️ Standard',192,120,4,.0005,'1'],gruendlich:['🎯 Gründlich (starke Grafikkarte)',256,200,4,.0003,'2']};
+  const sel=document.createElement('select');sel.id='preset';
+  sel.add(new Option('Eigene Einstellungen',''));Object.entries(P).forEach(([k,v])=>sel.add(new Option(v[0],k)));
+  const row=document.createElement('div');row.className='row';const l=document.createElement('label');l.textContent='Voreinstellung';row.append(l,sel);$('size').closest('.row').before(row);
+  sel.onchange=()=>{const v=P[sel.value];if(!v)return;const[,size,ep,bs,lr,augs]=v;
+    $('size').value=size;$('ep').value=ep;$('bs').value=bs;$('lr').value=lr;$('augs').value=augs;$('aug').checked=true;
+    ['size','ep','bs','lr','augs','aug'].forEach(id=>$(id).dispatchEvent(new Event('input')))};
+  ['size','ep','bs','lr','augs','aug'].forEach(id=>$(id).addEventListener('change',()=>{sel.value=''}));
+  show();
 })();
 </script>
 </body>
