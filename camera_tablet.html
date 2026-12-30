@@ -3818,11 +3818,29 @@ const Dataset = {
     return { xc: (x0 + x1) / 2 / w, yc: (y0 + y1) / 2 / h, w: (x1 - x0) / w, h: (y1 - y0) / h };
   },
   async exportZip() {
-    const rows = (await this.all()).sort((a, b) => (a.meta?.t || a.t) - (b.meta?.t || b.t)), files = [];
+    const rows = (await this.all()).sort((a, b) => (a.meta?.t || a.t) - (b.meta?.t || b.t));
+    const files = [], annotations = [], calibrations = [];
     for (const [i, r] of rows.entries()) {
       const m = r.meta || {}, cam = String(m.camera || 'Kamera').replace(/\W+/g, '_');
-      files.push({ name: `bilder/${String(i + 1).padStart(4, '0')}_aufnahme${m.groupId ?? 0}_${cam}.jpg`, data: new Uint8Array(await r.blob.arrayBuffer()) });
+      const image = `bilder/${String(i + 1).padStart(4, '0')}_aufnahme${m.groupId ?? m.captureGroup ?? 0}_${cam}.jpg`;
+      files.push({ name: image, data: new Uint8Array(await r.blob.arrayBuffer()) });
+      // Metadaten werden separat exportiert; das JPG bleibt vollständig unverändert.
+      annotations.push({ image, id: r.id ?? null, capturedAt: m.t ?? r.t ?? null,
+        captureGroup: m.captureGroup ?? m.groupId ?? null, groupIndex: m.groupIndex ?? null,
+        groupCount: m.groupCount ?? null, camera: m.camera ?? null, width: m.w ?? null, height: m.h ?? null,
+        captureMode: m.captureMode ?? null, dartCount: m.dartCount ?? (m.darts || m.ann || []).length,
+        annotationSchema: 'dartly-tip-annotation-v1', annotations: m.ann ?? m.darts ?? [],
+        darts: m.darts ?? [], reviewed: m.rev === true, sourceMeta: m });
+      calibrations.push({ image, captureGroup: m.captureGroup ?? m.groupId ?? null,
+        camera: m.camera ?? null, width: m.w ?? null, height: m.h ?? null,
+        calibration: m.calibration ?? null, cal: m.cal ?? null,
+        boardRadii: m.boardRadii ?? null, dartLengthMm: m.dartLengthMm ?? null });
     }
+    const enc = new TextEncoder();
+    const json = (obj) => enc.encode(JSON.stringify(obj, null, 2));
+    files.push({ name: 'annotations.json', data: json({ schema: 'dartly-dataset-annotations-v1', exportedAt: new Date().toISOString(), imageCount: annotations.length, images: annotations }) });
+    files.push({ name: 'calibration.json', data: json({ schema: 'dartly-camera-calibration-v1', exportedAt: new Date().toISOString(), imageCount: calibrations.length, images: calibrations }) });
+    files.push({ name: 'README_DATASET.txt', data: enc.encode('Dartly Arena Datensatz\n\n bilder/ enthält die unveränderten Kamerabilder.\n annotations.json ordnet jedem Bild seine Annotationen und Aufnahmegruppe zu.\n calibration.json enthält die individuelle 19-Punkt-Kalibrierung und Homographie je Kamerabild.\n Die JSON-Dateien verwenden den relativen Bildpfad im Feld "image".\n') });
     return this.zip(files);
   }
 };
@@ -5478,7 +5496,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // ── Kamerasystem: Triangulation über alle aktiven Kameras (gleicher Dart aus mehreren Kameras → ein Treffer) ──
-    const tri = { clusters: [], seq: 0, windowMs: 2400, graceMs: 900, confirmMs: 4800, matchUnits: 14, rayMatchMm: 6, axisWeight: 0.5,
+    const tri = { clusters: [], seq: 0, windowMs: 1400, graceMs: 500, confirmMs: 1500, matchUnits: 14, rayMatchMm: 6, axisWeight: 0.5,
       positionWeight: 1.15, sectorWeight: 0.25, reliabilityWeight: 1.25, geometryWeight: 10, pairMaxSpreadMm: 8, pairSwitchMarginMm: 1.2, minParallaxQ: 0.12,
       last: '', bias: {}, warn: '', placed: [], turnLog: [], seen: [], rescue: true };
     try { const saved = JSON.parse(localStorage.getItem('dartly_tri_settings_v1') || 'null'); if (saved) for (const k of ['positionWeight','sectorWeight','reliabilityWeight','geometryWeight','pairMaxSpreadMm']) if (Number.isFinite(+saved[k])) tri[k] = +saved[k]; } catch (_) {}
@@ -5628,8 +5646,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (tri.clusters.some(c => c.members.length >= 2 && c.members.some(m => m.rec === rec))) { rec.confirmed = true; paintTri(); return; }
       const res = rec.res, eng = rec.engine, lim = (turnSlots()[0] && turnSlots()[0].turnLimit) || 3;
       // Einzelkamera-Rettung: ein sicherer, physikalisch plausibler Treffer ohne Bestätigung ist meist ein echter Dart, den die anderen Kameras verpasst haben
-      const sicher = (res?.confidence || 0) >= 0.72 && !res?.unsure && res?.physicsPlausible !== false;
-    const eligible = tri.rescue && res && res.board && Number.isFinite(res.board.x)
+      const sicher = (res?.confidence || 0) >= 0.45 && res?.physicsPlausible !== false;
+    const eligible = res && res.board && Number.isFinite(res.board.x)
       && tri.turnLog.length < lim && !tri.placed.some(p => Math.hypot(p.x - res.board.x, p.y - res.board.y) * MM_PER_UNIT < (sicher ? 6 : 12)) && eng.turnDarts.some(d => d.id === rec.dartId);
     if (eligible) {
         rec.confirmed = true;
@@ -5664,15 +5682,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Zuordnung: Sehstrahl dieser Kamera geht nah am Cluster-Punkt vorbei (fängt den Fehler in Blickrichtung ab, der bei 120° Versatz entsteht);
       // nur in den ersten 1,8 s reicht auch die reine Nähe. Spätere Meldungen (langsame Kamera) müssen geometrisch passen, damit der nächste Dart nicht verschmilzt.
       const sameDart = c => {
-        const bd = Math.hypot(c.pos.x - res.board.x, c.pos.y - res.board.y), late = now - c.t0 > 1800;
-        const rayOk = !!entry.det && bd < tri.matchUnits * 2.2 && MultiCam.rayDist(entry.det, { x: c.pos.x, y: c.pos.y }, zTm) * MM_PER_UNIT < tri.rayMatchMm;
-        // Cluster mit nur einer Kamera: beide Sehstrahlen müssen sich wirklich schneiden (die Einzelkamera-Position ist in Blickrichtung ungenau)
-        let pairOk = false;
-        if (c.members.length === 1 && c.members[0].det && entry.det) {
-          const sol = MultiCam.solvePlane([c.members[0].det, entry.det], zTm, [1, 1]);
-          pairOk = !!sol && Math.max(MultiCam.rayDist(c.members[0].det, sol, zTm), MultiCam.rayDist(entry.det, sol, zTm)) * MM_PER_UNIT < tri.rayMatchMm;
-        }
-        return pairOk || rayOk || (!late && bd < tri.matchUnits);
+        // Fusion basiert bewusst auf den pinken, bereits pro Kamera erkannten Board-Punkten.
+        // Gleicher Dart, wenn die Board-Koordinaten höchstens 10 mm auseinanderliegen.
+        const bdMm = Math.hypot(c.pos.x - res.board.x, c.pos.y - res.board.y) * MM_PER_UNIT;
+        return Number.isFinite(bdMm) && bdMm <= 10;
       };
       // Eine dritte Ansicht, die erst nach der finalen Fusion eintrifft, darf keinen zweiten Treffer erzeugen.
       const lateCompleted = tri.clusters.find(c => c.finalized && now - c.t0 < tri.confirmMs && !c.members.some(m => m.slot === slot) && sameDart(c));
@@ -5706,7 +5719,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (cl.finalized) return;
       const engine = cl.engine, n = cl.members.length, dets = cl.members.filter(m => m.det), P = engine.cfg.physics || {};
       const res = cl.members[n - 1].res;
-      if (n < 2) { tri.last = `Nur 1 Kamera hat den Dart gesehen (${camState(cl)}) · vorläufig unsicher; Einzelkamera-Rettung prüft den Treffer nach Ablauf der Bestätigungsfrist`; paintTri(); return; }
+      if (n < 2) { tri.last = `Nur 1 Kamera hat den Dart gesehen (${camState(cl)}) · kurze Bestätigungsfrist, danach wird der pinke Kamerapunkt als unsicherer Treffer übernommen`; paintTri(); return; }
       cl.finalized = true; cl.members.forEach(m => { m.rec.cid = cl.id; });
       let out = res, label = slot.name, placedDir = null;
       if (n > 1) {
@@ -5775,6 +5788,20 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (D > 0.15) {
             const x = (C * U - B * V) / D, y = (A * V - B * U) / D;
             if (Math.hypot(x - fx, y - fy) * MM_PER_UNIT < 40) { fx = x; fy = y; method = 'Schaftlinien'; }
+          }
+        }
+        // Primäre Positionsfusion: Konfidenzgewichteter Mittelwert der pinken Kamerapunkte.
+        // Nur bei Übereinstimmung innerhalb 10 mm; sonst bleibt die robuste Fusionsposition erhalten.
+        const pinkPoints = cl.members.filter(m => m.res?.board && Number.isFinite(m.res.board.x) && Number.isFinite(m.res.board.y));
+        if (pinkPoints.length >= 2) {
+          const maxPairMm = Math.max(0, ...pinkPoints.flatMap((a, i) => pinkPoints.slice(i + 1).map(b => Math.hypot(a.res.board.x - b.res.board.x, a.res.board.y - b.res.board.y) * MM_PER_UNIT)));
+          if (maxPairMm <= 10) {
+            const ws = pinkPoints.map(m => Math.max(0.15, Math.min(1, m.res.confidence || 0.4)));
+            const sumW = ws.reduce((a, b) => a + b, 0);
+            fx = pinkPoints.reduce((a, m, i) => a + m.res.board.x * ws[i], 0) / sumW;
+            fy = pinkPoints.reduce((a, m, i) => a + m.res.board.y * ws[i], 0) / sumW;
+            spread = maxPairMm;
+            method = `Pinkpunkt-Mittelwert (${pinkPoints.length} Kameras, ${maxPairMm.toFixed(1)} mm)`;
           }
         }
         out = Scoring.fromBoard(fx, fy, engine.cfg.radii);
