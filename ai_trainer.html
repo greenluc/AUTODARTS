@@ -111,10 +111,10 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-zip">📦 ZIP laden</button><button class="btn" id="b-imgs">🖼️ Bilder laden</button><button class="btn" id="b-json">📄 JSON laden</button><button class="btn" id="b-clean">🧹 Daten bereinigen</button><button class="btn" id="b-audit">🩺 Qualität prüfen</button><button class="btn ac" id="b-ezip">⬇️ ZIP speichern</button><button class="btn" id="b-ejson">💾 JSON speichern</button></div>
 <input type="file" id="i-zip" accept=".zip" hidden><input type="file" id="i-imgs" accept="image/*" multiple hidden><input type="file" id="i-json" accept=".json" hidden></div>
 <div class="card"><h2>🖼️ Galerie &amp; Übersicht</h2>
-<div class="ov"><div><div class="st"><div>TRAIN<b id="n-tr">0</b></div><div>TEST<b id="n-va">0</b></div><div>Darts<b id="n-d">0</b></div><div>kalibriert<b id="n-c">0</b></div></div>
+<div class="ov"><div><div class="st"><div>TRAIN<b id="n-tr">0</b></div><div>VAL<b id="n-va">0</b></div><div>TEST<b id="n-te">0</b></div><div>Darts<b id="n-d">0</b></div><div>kalibriert<b id="n-c">0</b></div></div>
 <p class="sm" id="light" style="margin-top:6px"></p><p class="sm" id="caminfo" style="margin-top:2px"></p><p class="sm">TEST-Bilder werden nur bewertet; der Button verteilt alle Bilder auf TRAIN und ungefähr 7,5 % TEST. Ähnliche oder doppelte Bilder werden nicht entfernt. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Die drei Kamerabilder einer Aufnahme bleiben in der Galerie gruppiert, einzeln annotierbar und behalten jeweils ihre eigene Kalibrierung.</p></div>
 <div style="flex:0 0 150px"><canvas id="cov" width="150" height="150"></canvas><p class="sm">Abdeckung: <span style="color:#00ff88">TRAIN</span> <span style="color:#ffd43b">TEST</span></p></div></div>
-<div class="row"><select id="flt" style="width:auto"><option value="all">Alle Bilder</option><option value="unrev">Ungeprüft</option><option value="train">Nur TRAIN</option><option value="val">Nur TEST</option><option value="none">Ohne Annotation</option><option value="auto">Nur Vorschläge (⚙)</option><option value="0">Licht: dunkel</option><option value="1">Licht: mittel</option><option value="2">Licht: hell</option><option value="cam1">📷 Kamera 1</option><option value="cam2">📷 Kamera 2</option><option value="cam3">📷 Kamera 3</option><option value="cam0">Kamera unbekannt</option></select><button class="btn" id="b-split">🔀 Neu aufteilen · ca. 7,5 % TEST</button></div>
+<div class="row"><select id="flt" style="width:auto"><option value="all">Alle Bilder</option><option value="unrev">Ungeprüft</option><option value="train">Nur TRAIN</option><option value="val">Nur VALIDATION</option><option value="test">Nur TEST</option><option value="none">Ohne Annotation</option><option value="auto">Nur Vorschläge (⚙)</option><option value="0">Licht: dunkel</option><option value="1">Licht: mittel</option><option value="2">Licht: hell</option><option value="cam1">📷 Kamera 1</option><option value="cam2">📷 Kamera 2</option><option value="cam3">📷 Kamera 3</option><option value="cam0">Kamera unbekannt</option></select><button class="btn" id="b-split">🔀 Neu aufteilen · 70/15/15</button></div>
 <p class="sm" id="group-count"></p><div class="group-gal" id="groupgal"></div><h2>Einzelbilder – direkt anwählbar</h2>
 <div class="gal" id="gal"></div></div>
 </section>
@@ -128,7 +128,7 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <div class="card">
 <h2>Annotation</h2>
 <div class="row"><div class="row"><button class="btn on" id="m-tip" style="color:#ff8787">🎯 Spitze (nur Spitze)</button></div><span id="slot" class="sm"></span></div>
-<div class="row"><div class="row"><button class="btn" id="s-tr">TRAIN</button><button class="btn" id="s-va">TEST</button></div><div class="row"><button class="btn dg" id="b-clr">Leeren</button><button class="btn dg" id="b-del">🗑️ Bild</button></div></div>
+<div class="row"><div class="row"><button class="btn" id="s-tr">TRAIN</button><button class="btn" id="s-va">VALIDATION</button><button class="btn" id="s-te">TEST</button></div><div class="row"><button class="btn dg" id="b-clr">Leeren</button><button class="btn dg" id="b-del">🗑️ Bild</button></div></div>
 <h2>Kalibrierung (19 Punkte)</h2>
 <p class="sm" id="cal"></p><p class="sm">Kalibrierung nach camera_tablet: dieselben 19 Anker (Bull, Single-Bull-Rand, 10 Doppel-Außenpunkte, 7 Triple-Außenpunkte), OpenCV-Autodetektion, robuste Homographie mit geometrischer Verfeinerung, Ausreißerprüfung und perspektivisches Board-Overlay. Auto-Kalibrierung benötigt OpenCV.js/Internet.</p>
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-acal">🤖 Auto</button><button class="btn" id="b-cedit">✏️ Punkte bearbeiten</button><button class="btn" id="b-cal">🔁 Manuell neu</button><button class="btn" id="b-calall">⇉ Auf alle (gleiche Größe)</button><button class="btn dg" id="b-calx">✕</button></div>
@@ -1109,7 +1109,7 @@ async function pipeline(it){if(customDetector){
 $('b-pred').onclick=async()=>{const it=ds[cur];if(!it||(!nets[1]&&!customDetector))return;
  it.preds=await pipeline(it);log(`${it.preds.length} Dart(s) mit dem aktiven KI-Modell erkannt.`);draw()};
 $('b-take').onclick=()=>{const it=ds[cur];if(it&&it.preds&&it.preds.length){it.darts=it.preds.slice(0,MAXD).map(tipOnlyDart);it.preds=[];it.auto=true;updateUI();log('Vorschlag übernommen – prüfen/korrigieren, dann ✔ Geprüft.')}};
-$('b-eval').onclick=async()=>{if(!nets[1]&&!customDetector)return;let items=ds.filter(i=>i.split==='val'&&!i.auto&&i.rev);
+$('b-eval').onclick=async()=>{if(!nets[1]&&!customDetector)return;let items=ds.filter(i=>i.split==='test'&&!i.auto&&i.rev);
  if(!items.length)return log('Keine bestätigten TEST-Bilder. Bilder als TEST markieren, annotieren und mit „Geprüft“ bestätigen.');
  let gt=0,hit=0,fp=0;const tipErr=[],boardErr=[],by=[0,1,2].map(()=>({g:0,h:0})),byCam=[0,1,2,3].map(()=>({g:0,h:0}));
  for(const it of items){const W=it.img.naturalWidth,H=it.img.naturalHeight,P=await pipeline(it),used=new Set,bc=by[it.lc],camBc=byCam[camOf(it)||0],tol=.02*Math.max(W,H);it.lastEval={miss:0,tipError:0};
@@ -1183,6 +1183,7 @@ function cleanDataset(){
    const d=it.darts[j],valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
    if(!d||!valid(d.tip)){it.darts.splice(j--,1);bad++}else d.flight=undefined;
   }
+  qaModel(boardErr,hit,gt,fp);
   if(it.darts.length>MAXD){bad+=it.darts.length-MAXD;it.darts=it.darts.slice(0,MAXD)}
  }
  if(cur>=ds.length)cur=ds.length-1;
@@ -1194,7 +1195,7 @@ async function addImg(url,name,split){const img=await new Promise((ok,no)=>{cons
  const g=grayOf(img);let s=0,q=0;for(const v of g.g){s+=v;q+=v*v}const mu=s/g.g.length;ds.push({name,url,img,th:t.toDataURL('image/jpeg',.7),g,mu,sd:Math.sqrt(q/g.g.length-mu*mu),key,split,lc:1,darts:[],preds:[],cal:null,auto:false,rev:false});return true}
 function annList(){
  return ds.filter(d=>d.rev||d.auto||done(d).length||d.cal).map(d=>({
-  path:d.archivePath||`images/${d.split==='val'?'val':'train'}/${d.name}`,
+  path:d.archivePath||`images/${d.split}/${d.name}`,
   name:d.name,split:d.split,auto:!!d.auto,rev:!!d.rev,reviewed:!!d.rev,
   camera:camOf(d)?('Kamera '+camOf(d)):null,captureGroup:captureGroupOf(d)||null,
   darts:(d.darts||[]).filter(q=>q&&q.tip).map(q=>({tip:{x:q.tip.x,y:q.tip.y}})),
@@ -1224,7 +1225,7 @@ function applyAnn(list){
   it.darts=valid.map(q=>({tip:{x:q.tip.x,y:q.tip.y}}));
   if(a.camera)it.camera=a.camera;else{const c=camOf({archivePath:ap,name:a.name});if(c)it.camera='Kamera '+c}
   it.captureGroup=a.captureGroup||null;
-  it.split=a.split==='val'?'val':a.split==='train'?'train':it.split;
+  it.split=['train','val','test'].includes(a.split)?a.split:it.split;
   it.auto=!!a.auto;it.rev=(typeof a.reviewed==='boolean')?a.reviewed:(!!a.rev||(!it.auto&&valid.length>0));
   const savedCal=a.cal||a.sourceMeta?.cal||null;
   if(savedCal&&Array.isArray(savedCal.pts)&&savedCal.pts.length===19){
@@ -1276,7 +1277,7 @@ $('i-zip').onchange=async e=>{
    if(!/\.(jpe?g|png|webp|bmp)$/i.test(p))continue;
    const archivePath=p.replace(/\\/g,'/');
    if(ds.some(d=>d.archivePath===archivePath)){existing++;continue}
-   const blob=await E.async('blob'),added=await addImg(URL.createObjectURL(blob),p.split('/').pop(),/(^|\/)(val|test)(\/|$)/i.test(p)?'val':'train');
+   const blob=await E.async('blob'),added=await addImg(URL.createObjectURL(blob),p.split('/').pop(),/(^|\/)test(\/|$)/i.test(p)?'test':/(^|\/)val(\/|$)/i.test(p)?'val':'train');
    if(added){
     const it=ds[ds.length-1];it.archivePath=archivePath;it.sourceType=blob.type||'image/jpeg';{const c=camOf(it);if(c)it.camera='Kamera '+c}n++;
    }
@@ -1314,7 +1315,7 @@ $('b-ezip').onclick=async()=>{
   for(const it of ds){
    const ext=(it.name.match(/\.(jpe?g|png|webp|bmp)$/i)||[])[0]||'.jpg';
    const camDir=camOf(it)?('Kamera'+camOf(it)+'/'):'ohneKamera/';
-const path=`images/${it.split==='val'?'val':'train'}/${camDir}${String(manifest.length+1).padStart(5,'0')}_${it.name.replace(/[\\\\/:*?"<>|]/g,'_')}`;
+const path=`images/${it.split}/${camDir}${String(manifest.length+1).padStart(5,'0')}_${it.name.replace(/[\\\\/:*?"<>|]/g,'_')}`;
    const blob=await new Promise((resolve,reject)=>{
     if(it.img.src.startsWith('blob:')||it.img.src.startsWith('data:')){
      fetch(it.img.src).then(r=>r.blob()).then(resolve,reject);
@@ -1337,13 +1338,14 @@ const path=`images/${it.split==='val'?'val':'train'}/${camDir}${String(manifest.
 };
 function splitAllImages(){
  lightClasses();
- const wanted=ds.length>1?Math.min(ds.length-1,Math.round(ds.length*.075)):0;
+ const key=d=>captureGroupOf(d)||d.archivePath||d.name,keys=[...new Set(ds.map(key))];
  const rank=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
- const testSet=new Set(ds.map((d,i)=>({d,i,k:rank((d.archivePath||d.name)+'#'+i)})).sort((a,b)=>a.k-b.k||a.i-b.i).slice(0,wanted).map(x=>x.d));
- let trainImages=0,testImages=0;
- ds.forEach(d=>{d.split=testSet.has(d)?'val':'train';if(d.split==='val')testImages++;else trainImages++});
+ const order=keys.sort((a,b)=>rank(a)-rank(b)),n=keys.length>2?Math.max(1,Math.round(keys.length*.15)):0;
+ const testKeys=new Set(order.slice(0,n)),valKeys=new Set(order.slice(n,2*n));
+ let trainImages=0,valImages=0,testImages=0;
+ ds.forEach(d=>{d.split=testKeys.has(key(d))?'test':valKeys.has(key(d))?'val':'train';if(d.split==='test')testImages++;else if(d.split==='val')valImages++;else trainImages++});
  const pct=ds.length?100*testImages/ds.length:0;
- log(`Split abgeschlossen: alle ${ds.length} Bilder behalten und zugeordnet · ${trainImages} TRAIN · ${testImages} TEST (${pct.toFixed(1)} %, Ziel 7,5 %). Ähnliche/identische Bilder wurden nicht entfernt.`);
+ log(`Split abgeschlossen: alle ${ds.length} Bilder behalten und zugeordnet · ${trainImages} TRAIN · ${valImages} VALIDATION · ${testImages} TEST (${pct.toFixed(1)} %, Ziel je 15 % VALIDATION und TEST, alle Kameras einer Aufnahme bleiben zusammen). Ähnliche/identische Bilder wurden nicht entfernt.`);
  updateUI();
 }
 $('b-split').onclick=splitAllImages;
@@ -1352,7 +1354,7 @@ function lightClasses(){const n=ds.length,s=ds.map(d=>d.mu).sort((a,b)=>a-b),t1=
 /* ---------- Annotation UI ---------- */
 function setTool(t){tool='tip';const b=$('m-tip');if(b)b.classList.add('on')}
 $('m-tip').onclick=()=>setTool('tip');
-$('s-tr').onclick=()=>{if(ds[cur]){ds[cur].split='train';updateUI()}};$('s-va').onclick=()=>{if(ds[cur]){ds[cur].split='val';updateUI()}};
+$('s-tr').onclick=()=>{if(ds[cur]){ds[cur].split='train';updateUI()}};$('s-te').onclick=()=>{if(ds[cur]){ds[cur].split='test';updateUI()}};$('s-va').onclick=()=>{if(ds[cur]){ds[cur].split='val';updateUI()}};
 $('b-clr').onclick=()=>{if(ds[cur]){ds[cur].darts=[];ds[cur].preds=[];updateUI()}};
 $('b-prev').onclick=()=>{if(cur>0){cur--;updateUI()}};$('b-next').onclick=()=>{if(cur<ds.length-1){cur++;updateUI()}};
 $('b-del').onclick=()=>{if(cur<0)return;ds.splice(cur,1);cur=ds.length?Math.min(cur,ds.length-1):-1;updateUI()};
@@ -1412,7 +1414,7 @@ function draw(){const it=ds[cur];if(!it){cnv.width=640;cnv.height=480;cx.fillSty
 
 function drawCov(){const c=$('cov'),x=c.getContext('2d'),R=68,X=75,Y=75;x.clearRect(0,0,150,150);x.strokeStyle='rgba(255,255,255,.25)';x.lineWidth=1;
  [6.35,15.9,99,107,162,170].forEach(r=>{x.beginPath();x.arc(X,Y,r/170*R,0,7);x.stroke()});for(let k=0;k<20;k++){const t=(9+18*k-90)*Math.PI/180;x.beginPath();x.moveTo(X+15.9/170*R*Math.cos(t),Y+15.9/170*R*Math.sin(t));x.lineTo(X+R*Math.cos(t),Y+R*Math.sin(t));x.stroke()}
- ds.forEach(it=>{if(!it.cal||it.auto)return;done(it).forEach(d=>{const q=calMap(it.cal,d.tip);x.fillStyle=it.split==='val'?'#ffd43b':'#00ff88';x.beginPath();x.arc(X+q[0]*R,Y+q[1]*R,2.5,0,7);x.fill()})})}
+ ds.forEach(it=>{if(!it.cal||it.auto)return;done(it).forEach(d=>{const q=calMap(it.cal,d.tip);x.fillStyle={val:'#ffd43b',test:'#4dabf7'}[it.split]||'#00ff88';x.beginPath();x.arc(X+q[0]*R,Y+q[1]*R,2.5,0,7);x.fill()})})}
 
 function setModel(){active=1;$('desc').innerHTML=DESC[1];$('size').innerHTML=SIZES[1].map(v=>`<option${v==(nets[1]?nets[1].size:256)?' selected':''}>${v}</option>`).join('');updateUI()}
 
@@ -1447,11 +1449,11 @@ function renderGroupNav(){
 
 function updateUI(){
  lightClasses();const it=ds[cur],ok=d=>d.rev&&!d.auto,tr=ds.filter(d=>d.split==='train'&&ok(d)).length,va=ds.filter(d=>d.split==='val'&&ok(d)).length,nd=ds.filter(d=>d.split==='train'&&ok(d)).length,nDarts=ds.reduce((a,d)=>a+done(d).length,0),nc=ds.filter(d=>d.cal).length;
- $('n-tr').textContent=tr;$('n-va').textContent=va;$('n-d').textContent=nDarts;$('n-c').textContent=nc;
+ $('n-tr').textContent=tr;$('n-va').textContent=va;$('n-te').textContent=ds.filter(d=>d.split==='test'&&d.rev&&!d.auto).length;$('n-d').textContent=nDarts;$('n-c').textContent=nc;
  const lc=[0,1,2].map(c=>ds.filter(d=>d.lc===c).length),mus=ds.map(d=>d.mu); $('light').textContent=ds.length?`Licht (Ø Pixelhelligkeit ${Math.min(...mus).toFixed(0)}–${Math.max(...mus).toFixed(0)}): ${LICO[0]} ${lc[0]} · ${LICO[1]} ${lc[1]} · ${LICO[2]} ${lc[2]}`:'';
- const camEl=$('caminfo');if(camEl)camEl.textContent=ds.length?('Kameras getrennt: '+[1,2,3,0].map(c=>`K${c||'?'}: ${ds.filter(d=>camOf(d)===c).length} (${ds.filter(d=>camOf(d)===c&&d.rev&&!d.auto).length} geprüft, ${ds.filter(d=>camOf(d)===c&&d.split==='val'&&d.rev&&!d.auto).length} TEST)`).join(' · ')):'';
- $('cnt').textContent=it?`Bild ${cur+1}/${ds.length} · ${it.name} · ${camLabel(it)} · ${LICO[it.lc]} Ø${it.mu.toFixed(0)} · ${it.split==='val'?'TEST':'TRAIN'}${it.rev?' · ✔ geprüft':it.auto?' · ⚙ Vorschlag':''}`:'Keine Bilder';
- if(it){$('slot').textContent=`Dart ${Math.min(MAXD,done(it).length+1)}/${MAXD}`;$('s-tr').classList.toggle('on',it.split==='train');$('s-va').classList.toggle('on',it.split==='val')}
+ const camEl=$('caminfo');if(camEl)camEl.textContent=ds.length?('Kameras getrennt: '+[1,2,3,0].map(c=>`K${c||'?'}: ${ds.filter(d=>camOf(d)===c).length} (${ds.filter(d=>camOf(d)===c&&d.rev&&!d.auto).length} geprüft, ${ds.filter(d=>camOf(d)===c&&d.split==='test'&&d.rev&&!d.auto).length} TEST)`).join(' · ')):'';
+ $('cnt').textContent=it?`Bild ${cur+1}/${ds.length} · ${it.name} · ${camLabel(it)} · ${LICO[it.lc]} Ø${it.mu.toFixed(0)} · ${it.split.toUpperCase()}${it.rev?' · ✔ geprüft':it.auto?' · ⚙ Vorschlag':''}`:'Keine Bilder';
+ if(it){$('slot').textContent=`Dart ${Math.min(MAXD,done(it).length+1)}/${MAXD}`;$('s-tr').classList.toggle('on',it.split==='train');$('s-va').classList.toggle('on',it.split==='val');$('s-te').classList.toggle('on',it.split==='test')}
  $('cal').textContent=calMode?`Kalibrierung: Punkt ${calPts.length+1}/19 – ${ANC[calPts.length][2]} (Entf = zurück)`:it&&it.cal?(calEdit?'Punkte ziehen zum Korrigieren · ':'')+(it.cal.conf!=null?`Auto-Kalibrierung (Konfidenz ${Math.round(it.cal.conf*100)} %)`:'Manuell kalibriert')+` · RMS ${(it.cal.rms*170/91).toFixed(2)} mm · Ausreißer ${(it.cal.dropped||[]).length}`:'Nicht kalibriert – „Auto“ klicken oder 19 Punkte setzen.';
  if(it&&it.calWarning)$('cal').textContent+=' ⚠️ '+it.calWarning;
  $('b-cal').classList.toggle('on',calMode);$('b-cedit').classList.toggle('on',calEdit);
@@ -1459,11 +1461,11 @@ function updateUI(){
  $('b-prev').disabled=cur<=0;$('b-next').disabled=cur<0||cur>=ds.length-1;$('b-del').disabled=cur<0;$('b-ezip').disabled=$('b-ejson').disabled=!ds.length;
  $('b-train').disabled=training||!nd;$('b-stop').disabled=!training;$('b-pred').disabled=!any||cur<0||training;$('b-take').disabled=!any||cur<0;$('b-eval').disabled=!any||training||!va;$('b-exp').disabled=!N||training;$('b-snip').disabled=!N;
  const f=$('flt').value,gal=$('gal');gal.innerHTML='';
- ds.forEach((d,i)=>{if(f=='unrev'&&d.rev||f=='train'&&d.split!='train'||f=='val'&&d.split!='val'||f=='none'&&done(d).length||f=='auto'&&!d.auto||/^[012]$/.test(f)&&d.lc!=+f||/^cam[123]$/.test(f)&&camOf(d)!=+f.slice(3)||f=='cam0'&&camOf(d)!=0)return;
+ ds.forEach((d,i)=>{if(f=='unrev'&&d.rev||f=='train'&&d.split!='train'||f=='val'&&d.split!='val'||f=='test'&&d.split!='test'||f=='none'&&done(d).length||f=='auto'&&!d.auto||/^[012]$/.test(f)&&d.lc!=+f||/^cam[123]$/.test(f)&&camOf(d)!=+f.slice(3)||f=='cam0'&&camOf(d)!=0)return;
   const e=document.createElement('div');e.className='th'+(i==cur?' cur':'');
   e.innerHTML=`<div class="th-media" style="aspect-ratio:${d.img.naturalWidth}/${d.img.naturalHeight}"><img src="${d.th}">`+
   done(d).map(q=>`<i class="tip" style="left:${q.tip.x*100}%;top:${q.tip.y*100}%"></i>`).join('')+
-  `</div><div><span style="color:${d.split=='val'?'#ffd43b':'#00ff88'}">${d.split=='val'?'TEST':'TRAIN'} ${LICO[d.lc]} · K${camOf(d)||'?'}</span><span>${d.rev?'✔':d.auto?'⚙':''}${d.cal?'📐':''}${done(d).length}🎯</span></div>`;
+  `</div><div><span style="color:${{val:'#ffd43b',test:'#4dabf7'}[d.split]||'#00ff88'}">${d.split.toUpperCase()} ${LICO[d.lc]} · K${camOf(d)||'?'}</span><span>${d.rev?'✔':d.auto?'⚙':''}${d.cal?'📐':''}${done(d).length}🎯</span></div>`;
   e.onclick=()=>{cur=i;calMode=false;calEdit=false;calPts=[];go('edit')};gal.append(e)});
  renderCaptureGroups();renderGroupNav();drawCov();draw()}
 
@@ -1542,13 +1544,13 @@ function thousandReport(){
   var goal=getTrainingGoal(),list=getDS();
   var total=list.length;
   var rev=list.filter(function(d){return d.rev&&!d.auto}).length;
-  var train=list.filter(function(d){return d.rev&&!d.auto&&d.split!=="val"}).length;
-  var test=list.filter(function(d){return d.rev&&!d.auto&&d.split==="val"}).length;
+  var train=list.filter(function(d){return d.rev&&!d.auto&&d.split==="train"}).length;
+  var test=list.filter(function(d){return d.rev&&!d.auto&&d.split==="test"}).length;
   var empty=0,multi=0,singles=0;
   list.forEach(function(d){var n=getDone(d).length; if(n===0)empty++; else if(n===1)singles++; else multi++});
   var byKey={}; list.forEach(function(d){byKey[d.key||"?"]=(byKey[d.key||"?"]||0)+1});
   function camOfLocal(d){try{if(typeof camOf==="function")return camOf(d)||0}catch(e){} var p=String((d&&(d.archivePath||d.name))||""); var m=p.match(/Kamera\s*([123])\b/i); return m?+m[1]:0}
-  var camTxt=[1,2,3,0].map(function(c){var sub=list.filter(function(d){return camOfLocal(d)===c}); if(!sub.length)return null; var r=sub.filter(function(d){return d.rev&&!d.auto}).length; var tr=sub.filter(function(d){return d.rev&&!d.auto&&d.split!=="val"}).length; var te=sub.filter(function(d){return d.rev&&!d.auto&&d.split==="val"}).length; var tips=0; sub.forEach(function(d){tips+=getDone(d).length}); return "Kamera "+(c||"?")+ ": "+sub.length+" Bilder, "+r+" geprüft (TRAIN "+tr+", TEST "+te+", "+tips+" Spitzen)"}).filter(Boolean).join("<br>");
+  var camTxt=[1,2,3,0].map(function(c){var sub=list.filter(function(d){return camOfLocal(d)===c}); if(!sub.length)return null; var r=sub.filter(function(d){return d.rev&&!d.auto}).length; var tr=sub.filter(function(d){return d.rev&&!d.auto&&d.split==="train"}).length; var te=sub.filter(function(d){return d.rev&&!d.auto&&d.split==="test"}).length; var tips=0; sub.forEach(function(d){tips+=getDone(d).length}); return "Kamera "+(c||"?")+ ": "+sub.length+" Bilder, "+r+" geprüft (TRAIN "+tr+", TEST "+te+", "+tips+" Spitzen)"}).filter(Boolean).join("<br>");
   var pct=Math.min(100,Math.round(100*rev/goal));
   var h="<b style='color:#fff'>"+goal+"-Bilder-Ziel:</b> "+rev+" geprüfte Bilder ("+pct+" %) · TRAIN "+train+" · TEST "+test+" · gesamt geladen "+total+"<br>"
     +"Verteilung: leer "+empty+" · 1 Dart "+singles+" · 2–3 Darts "+multi+"<br>"
@@ -1734,6 +1736,115 @@ if(fsBtn&&editCard){
 document.addEventListener('fullscreenchange',fsPaint);
 var sp=$('spider'); if(sp)sp.onchange=function(){try{draw()}catch(e){}};
 try{log('Trainer 1.4: Spinne (wie Kamera-App) im Editor + Vollbild-Button + einklappbare Abschnitte aktiv.')}catch(e){}
+})();
+</script>
+<script>
+/* ---------- Annotationsqualität (Cross-Camera Disagreement) ---------- */
+const QA_MM=170, QA_GATE=30, QA_NEAR=15; // mm: Doppel-Außendraht, max. Paarabstand, Verwechslungsradius
+const qaDist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function qaMatch(nodes){
+  const cl=[];
+  const grow=(start,sel,cost)=>{for(let j=start;j<nodes.length;j++){const n=nodes[j];
+    if(sel.some(m=>m.cam===n.cam||qaDist(m,n)>=QA_GATE))continue;
+    const c=cost+sel.reduce((s,m)=>s+qaDist(m,n)-QA_GATE,0),g=[...sel,n];
+    if(g.length>1)cl.push({g,c});grow(j+1,g,c)}};
+  grow(0,[],0);
+  let best={c:0,set:[]};
+  const rec=(start,used,c,set)=>{if(c<best.c)best={c,set};for(let j=start;j<cl.length;j++){if(cl[j].g.some(n=>used.has(n)))continue;
+    rec(j+1,new Set([...used,...cl[j].g]),c+cl[j].c,[...set,cl[j].g])}};
+  rec(0,new Set(),0,[]);return best.set;
+}
+function qaStats(v){
+  if(!v.length)return null;const s=[...v].sort((a,b)=>a-b),n=s.length,mean=s.reduce((a,b)=>a+b,0)/n;
+  const pc=p=>{const i=(n-1)*p,l=Math.floor(i);return s[l]+((s[l+1]??s[l])-s[l])*(i-l)};
+  return{Mittelwert:mean,Median:pc(.5),'Standardabw.':n>1?Math.sqrt(s.reduce((a,b)=>a+(b-mean)**2,0)/(n-1)):0,Minimum:s[0],Maximum:s[n-1],'90. Perzentil':pc(.9),'95. Perzentil':pc(.95)};
+}
+function qaEvaluate(items,withUnsure){
+  const groups=new Map(),skip={ungeprüft:0,'ohne Kalibrierung':0,'ohne Kamera/Aufnahme':0,doppelt:0};
+  items.forEach((it,index)=>{
+    const id=captureGroupOf(it),cam=camOf(it);
+    if(!id||!cam){skip['ohne Kamera/Aufnahme']++;return}
+    if(!groups.has(id))groups.set(id,{});const g=groups.get(id);
+    if(!it.rev){skip.ungeprüft++;return}
+    if(!it.cal){skip['ohne Kalibrierung']++;return}
+    if(g[cam]){skip.doppelt++;return}
+    g[cam]={index,pts:done(it).map((d,nr)=>{const q=calMap(it.cal,d.tip);return{cam,nr:nr+1,index,x:q[0]*QA_MM,y:q[1]*QA_MM}})};
+  });
+  const rows=[],darts=[],hints=[];
+  [...groups.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).forEach(id=>{
+    const g=groups.get(id),nodes=Object.values(g).flatMap(c=>c.pts),used=new Set(),mine=[];
+    for(const m of qaMatch(nodes)){
+      m.forEach(n=>used.add(n));
+      const pairs=[];for(let i=0;i<m.length;i++)for(let j=i+1;j<m.length;j++)pairs.push({a:m[i].cam,b:m[j].cam,d:qaDist(m[i],m[j])});
+      const unsure=m.some(n=>g[n.cam].pts.some(o=>o!==n&&qaDist(o,n)<QA_NEAR));
+      const d={id,m,pairs,unsure,mean:pairs.reduce((s,p)=>s+p.d,0)/pairs.length,max:Math.max(...pairs.map(p=>p.d))};
+      darts.push(d);if(withUnsure||!unsure)mine.push(d);
+    }
+    if(Object.keys(g).length>1)nodes.filter(n=>!used.has(n)).forEach(n=>hints.push({id,index:n.index,text:`Kamera ${n.cam}, Dart ${n.nr}: ohne Partner`}));
+    rows.push({id,n:[1,2,3].map(c=>g[c]?g[c].pts.length:0),darts:mine.length,pairs:mine.reduce((s,d)=>s+d.pairs.length,0),err:mine.length?mine.reduce((s,d)=>s+d.mean,0)/mine.length:null});
+  });
+  const used=darts.filter(d=>withUnsure||!d.unsure);
+  darts.forEach(d=>{const n=d.m[0];if(d.max>20)hints.push({id:d.id,index:n.index,text:`Ausreißer ${d.max.toFixed(1)} mm`});else if(d.unsure)hints.push({id:d.id,index:n.index,text:'Zuordnung unsicher (Darts dicht beieinander)'})});
+  const rowErr=list=>rows.map(r=>{const x=list.filter(d=>d.id===r.id);return x.length?x.reduce((s,d)=>s+d.mean,0)/x.length:null}).filter(v=>v!==null);
+  const clean=used.filter(d=>d.max<=20);
+  return{rows,darts,used,hints,skip,all:qaStats(rowErr(used)),clean:qaStats(rowErr(clean)),valid:rowErr(used).length};
+}
+function qaModel(err,hit,gt,fp){
+  const el=document.getElementById('qa-model');if(!el)return;
+  const s=qaStats(err),h=qaEvaluate(ds,false),f=v=>v.toFixed(2).replace('.',',');
+  el.textContent=`Modell auf TEST: ${hit}/${gt} Spitzen gefunden, ${fp} Fehlalarme, `+(s?`Median ${f(s.Median)} mm, 90 % unter ${f(s['90. Perzentil'])} mm (nur Treffer)`:'kein mm-Wert')+(h.all?`. Kamera-Vergleich deiner Annotationen: Median ${f(h.all.Median)} mm je Aufnahme (grober Richtwert).`:'.');
+  log(el.textContent);
+}
+const qaNr=(id,i)=>+(String(id).match(/\d+/)||[i+1])[0];
+function qaProtocol(R,withUnsure){
+  const f=v=>v.toFixed(1).replace('.',',');
+  return R.rows.map((r,k)=>({title:`Aufnahme ${qaNr(r.id,k)}: ${r.err==null?'Keine gültigen Vergleiche':'Fehler '+f(r.err)+' mm'} (K1 ${r.n[0]}, K2 ${r.n[1]}, K3 ${r.n[2]} Marken)`,
+    lines:[...R.darts.filter(d=>d.id===r.id).flatMap((d,i)=>[
+      `Dart ${qaNr(r.id,k)}.${i+1}${d.unsure?' (unsicher'+(withUnsure?', gewertet)':', nicht gewertet)'):''}`,
+      ...d.m.map(n=>`  K${n.cam} Marke ${n.nr}: x ${f(n.x)} / y ${f(-n.y)} mm`),
+      '  '+d.pairs.map(p=>`K${p.a}–K${p.b}: ${f(p.d)} mm`).join(' · ')+` → Mittel ${f(d.mean)} mm`]),
+      ...R.hints.filter(h=>h.id===r.id&&h.text.includes('ohne Partner')).map(h=>h.text)]}));
+}
+(function(){
+  if(typeof document==='undefined')return;
+  const f=v=>v==null?'–':v.toFixed(2).replace('.',',');
+  const card=document.createElement('div');card.className='card';
+  card.innerHTML='<h2>📏 Annotationsqualität (mm)</h2><p class="sm">Vergleicht dieselbe Dartspitze zwischen den Kameras (echte mm, Doppel-Außendraht = 170 mm). Nur geprüfte, kalibrierte Bilder.</p><div class="row" style="justify-content:flex-start"><button class="btn ac" type="button">📊 Datensatz bewerten</button><button class="btn" type="button" disabled>⬇️ CSV</button><label class="sm"><input type="checkbox"> unsichere Zuordnungen mitzählen</label></div><p class="sm" id="qa-model">Modellvergleich erscheint nach „Test-Set bewerten“.</p><div></div>';
+  document.getElementById('s-data').append(card);
+  const [run,csv]=card.querySelectorAll('button'),box=card.querySelector('input'),out=card.lastElementChild;let R=null;
+  run.onclick=()=>{
+    R=qaEvaluate(ds,box.checked);csv.disabled=!R.rows.length;out.textContent='';
+    const el=(tag,text,parent=out)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
+    const table=(head,rows,parent=out)=>{const w=el('div','',parent);w.style.overflowX='auto';const t=el('table','',w);t.className='sm';t.style.width='100%';
+      [head,...rows].forEach(r=>{const tr=el('tr','',t);r.forEach(c=>el('td',c,tr).style.padding='2px 6px')})};
+    const skipped=Object.entries(R.skip).filter(e=>e[1]).map(e=>`${e[1]} ${e[0]}`).join(', ');
+    el('p',`${R.valid} gültige Aufnahmen · ${R.used.length} Darts verglichen${skipped?' · übersprungen: '+skipped:''}`);
+    if(!R.all){el('p','Keine gültigen Vergleiche.');return}
+    table(['mm je Aufnahme','alle','ohne >20 mm'],Object.keys(R.all).map(k=>[k,f(R.all[k]),f(R.clean&&R.clean[k])]));
+    const d1=el('details','');el('summary',`Auffälligkeiten (${R.hints.length}) – antippen zum Öffnen`,d1);
+    R.hints.forEach(h=>{const b=el('button',`${h.id}: ${h.text}`,d1);b.type='button';b.className='btn';b.onclick=()=>openGroupImage(h.index)});
+    const d2=el('details','');el('summary',`Alle Aufnahmen (${R.rows.length})`,d2);
+    table(['Aufn.','K1','K2','K3','Darts','Paare','Fehler mm'],R.rows.map(r=>[r.id,...r.n,r.darts,r.pairs,r.err==null?'Keine gültigen Vergleiche':f(r.err)]),d2);
+    el('h2','📋 Protokoll je Aufnahme');
+    const P=qaProtocol(R,box.checked),sv=el('button','⬇️ Protokoll speichern');sv.type='button';sv.className='btn';
+    sv.onclick=()=>dl(new Blob([P.map(p=>[p.title,...p.lines].join('\n')).join('\n\n')],{type:'text/plain;charset=utf-8'}),'protokoll.txt');
+    const xy=n=>n?`${f(n.x)} / ${f(-n.y)}`:'–';
+    R.rows.forEach((r,i)=>{
+      const nr=qaNr(r.id,i),h=el('p',`Aufnahme ${nr} · ${r.err==null?'keine gültigen Vergleiche':'Fehler '+f(r.err)+' mm'}`);h.style.fontWeight='bold';h.style.marginTop='14px';
+      const mine=R.darts.filter(d=>d.id===r.id);
+      if(mine.length){table(['Nr.','K1 x/y','K2 x/y','K3 x/y','K1–K2','K1–K3','K2–K3','Mittel','Status'],mine.map((d,j)=>{
+        const c=k=>xy(d.m.find(n=>n.cam===k)),pd=(a,b)=>{const q=d.pairs.find(p=>p.a===a&&p.b===b);return q?f(q.d):'–'};
+        return[`${nr}.${j+1}`,c(1),c(2),c(3),pd(1,2),pd(1,3),pd(2,3),f(d.mean),d.max>20?'⚠️ Ausreißer':d.unsure?(box.checked?'unsicher':'nicht gewertet'):'✔']}));
+        out.lastElementChild.querySelectorAll('td').forEach(td=>{td.style.border='1px solid #8884';td.style.whiteSpace='nowrap'})}
+      R.hints.filter(x=>x.id===r.id&&x.text.includes('ohne Partner')).forEach(x=>el('p',x.text).className='sm');
+    });
+  };
+  box.onchange=()=>{if(R)run.onclick()};
+  csv.onclick=()=>{
+    const lines=['Aufnahme;Kamera 1;Kamera 2;Kamera 3;Darts;Paare;Mittlerer Fehler mm',...R.rows.map(r=>[r.id,...r.n,r.darts,r.pairs,r.err==null?'Keine gültigen Vergleiche':f(r.err)].join(';')),'','Aufnahme;Kamerapaar;Abstand mm;Zuordnung',
+      ...R.darts.flatMap(d=>d.pairs.map(p=>[d.id,`${p.a}-${p.b}`,f(p.d),d.unsure?'unsicher':'sicher'].join(';')))];
+    dl(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}),'annotationsqualitaet.csv');
+  };
 })();
 </script>
 </body>
