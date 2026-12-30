@@ -1759,7 +1759,30 @@ function qaStats(v){
   const pc=p=>{const i=(n-1)*p,l=Math.floor(i);return s[l]+((s[l+1]??s[l])-s[l])*(i-l)};
   return{Mittelwert:mean,Median:pc(.5),'Standardabw.':n>1?Math.sqrt(s.reduce((a,b)=>a+(b-mean)**2,0)/(n-1)):0,Minimum:s[0],Maximum:s[n-1],'90. Perzentil':pc(.9),'95. Perzentil':pc(.95)};
 }
-function qaEvaluate(items,withUnsure){
+// Kameraposition (mm) aus der Homographie: Brennweite aus den Orthogonalitätsbedingungen, Bildmitte = Hauptpunkt
+function qaCamera(cal,W,H){
+  const h=cal.H,M=[[h[0]*170/W,h[1]*170/H,h[2]*170],[h[3]*170/W,h[4]*170/H,h[5]*170],[h[6]/W,h[7]/H,1]];
+  const x=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),unit=a=>a.map(v=>v/Math.hypot(...a));
+  const inv=[x(M[1],M[2]),x(M[2],M[0]),x(M[0],M[1])]; // Spalten der Adjunkte
+  const det=dot(M[0],inv[0]),col=i=>{const v=inv[i].map(c=>c/det);return[v[0]-W/2*v[2],v[1]-H/2*v[2],v[2]]};
+  const a=col(0),b=col(1),t=col(2);
+  const X=[a[0]*b[0]+a[1]*b[1],a[0]**2+a[1]**2-b[0]**2-b[1]**2],Y=[-a[2]*b[2],-(a[2]**2-b[2]**2)],f=Math.sqrt(1/(dot(X,Y)/dot(X,X)));
+  if(!Number.isFinite(f))return null;
+  const k=v=>[v[0]/f,v[1]/f,v[2]];let l=2/(Math.hypot(...k(a))+Math.hypot(...k(b)));if(k(t)[2]*l<0)l=-l;
+  const u=unit(k(a).map(v=>v*l)),w=k(b).map(v=>v*l),v=unit(w.map((c,i)=>c-dot(w,u)*u[i])),n=x(u,v),T=k(t).map(c=>c*l);
+  return[-dot(u,T),-dot(v,T),-dot(n,T)];
+}
+// Höhe der Spitze über der Boardebene aus den Sichtstrahlen; liefert die auf diese Höhe projizierten Punkte
+function qaHeight(m){
+  if(m.some(n=>!n.C))return null;
+  const S=[[0,0,0],[0,0,0],[0,0,0]],b=[0,0,0];
+  for(const n of m){const d=[n.x-n.C[0],n.y-n.C[1],-n.C[2]],L=Math.hypot(...d);for(let i=0;i<3;i++)for(let j=0;j<3;j++){const q=(i===j)-d[i]*d[j]/L/L;S[i][j]+=q;b[i]+=q*n.C[j]}}
+  for(let c=0;c<3;c++)for(let r=c+1;r<3;r++){const g=S[r][c]/S[c][c];for(let j=c;j<3;j++)S[r][j]-=g*S[c][j];b[r]-=g*b[c]}
+  const Z=(b[2]/S[2][2])*Math.sign(m[0].C[2]);
+  if(!(Math.abs(Z)<=25))return null;
+  return{Z,pts:m.map(n=>{const t=1-Z/Math.abs(n.C[2]);return{x:n.C[0]+(n.x-n.C[0])*t,y:n.C[1]+(n.y-n.C[1])*t}})};
+}
+function qaEvaluate(items,withUnsure,useAngle=true){
   const groups=new Map(),skip={ungeprüft:0,'ohne Kalibrierung':0,'ohne Kamera/Aufnahme':0,doppelt:0};
   items.forEach((it,index)=>{
     const id=captureGroupOf(it),cam=camOf(it);
@@ -1768,16 +1791,19 @@ function qaEvaluate(items,withUnsure){
     if(!it.rev){skip.ungeprüft++;return}
     if(!it.cal){skip['ohne Kalibrierung']++;return}
     if(g[cam]){skip.doppelt++;return}
-    g[cam]={index,pts:done(it).map((d,nr)=>{const q=calMap(it.cal,d.tip);return{cam,nr:nr+1,index,x:q[0]*QA_MM,y:q[1]*QA_MM}})};
+    const C=it.img?qaCamera(it.cal,it.img.naturalWidth,it.img.naturalHeight):null;
+    g[cam]={index,pts:done(it).map((d,nr)=>{const q=calMap(it.cal,d.tip);return{cam,nr:nr+1,index,C,x:q[0]*QA_MM,y:q[1]*QA_MM}})};
   });
   const rows=[],darts=[],hints=[];
   [...groups.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).forEach(id=>{
     const g=groups.get(id),nodes=Object.values(g).flatMap(c=>c.pts),used=new Set(),mine=[];
     for(const m of qaMatch(nodes)){
       m.forEach(n=>used.add(n));
-      const pairs=[];for(let i=0;i<m.length;i++)for(let j=i+1;j<m.length;j++)pairs.push({a:m[i].cam,b:m[j].cam,d:qaDist(m[i],m[j])});
+      const radius=Math.hypot(m.reduce((s,n)=>s+n.x,0),m.reduce((s,n)=>s+n.y,0))/m.length;
+      const h=radius>170?qaHeight(m):null,pos=h&&useAngle?h.pts:m;
+      const pairs=[];for(let i=0;i<m.length;i++)for(let j=i+1;j<m.length;j++)pairs.push({a:m[i].cam,b:m[j].cam,d:qaDist(pos[i],pos[j]),flat:qaDist(m[i],m[j])});
       const unsure=m.some(n=>g[n.cam].pts.some(o=>o!==n&&qaDist(o,n)<QA_NEAR));
-      const d={id,m,pairs,unsure,mean:pairs.reduce((s,p)=>s+p.d,0)/pairs.length,max:Math.max(...pairs.map(p=>p.d))};
+      const d={id,m,pairs,unsure,radius,Z:h?h.Z:null,flat:pairs.reduce((s,p)=>s+p.flat,0)/pairs.length,mean:pairs.reduce((s,p)=>s+p.d,0)/pairs.length,max:Math.max(...pairs.map(p=>p.d))};
       darts.push(d);if(withUnsure||!unsure)mine.push(d);
     }
     if(Object.keys(g).length>1)nodes.filter(n=>!used.has(n)).forEach(n=>hints.push({id,index:n.index,text:`Kamera ${n.cam}, Dart ${n.nr}: ohne Partner`}));
@@ -1809,11 +1835,11 @@ function qaProtocol(R,withUnsure){
   if(typeof document==='undefined')return;
   const f=v=>v==null?'–':v.toFixed(2).replace('.',',');
   const card=document.createElement('div');card.className='card';
-  card.innerHTML='<h2>📏 Annotationsqualität (mm)</h2><p class="sm">Vergleicht dieselbe Dartspitze zwischen den Kameras (echte mm, Doppel-Außendraht = 170 mm). Nur geprüfte, kalibrierte Bilder.</p><div class="row" style="justify-content:flex-start"><button class="btn ac" type="button">📊 Datensatz bewerten</button><button class="btn" type="button" disabled>⬇️ CSV</button><label class="sm"><input type="checkbox"> unsichere Zuordnungen mitzählen</label></div><p class="sm" id="qa-model">Modellvergleich erscheint nach „Test-Set bewerten“.</p><div></div>';
+  card.innerHTML='<h2>📏 Annotationsqualität (mm)</h2><p class="sm">Vergleicht dieselbe Dartspitze zwischen den Kameras (echte mm, Doppel-Außendraht = 170 mm). Nur geprüfte, kalibrierte Bilder.</p><div class="row" style="justify-content:flex-start"><button class="btn ac" type="button">📊 Datensatz bewerten</button><button class="btn" type="button" disabled>⬇️ CSV</button><label class="sm"><input type="checkbox"> unsichere Zuordnungen mitzählen</label><label class="sm"><input type="checkbox" id="qa-angle" checked> außerhalb Doppelring mit Kamerawinkel rechnen</label></div><p class="sm" id="qa-model">Modellvergleich erscheint nach „Test-Set bewerten“.</p><div></div>';
   document.getElementById('s-data').append(card);
-  const [run,csv]=card.querySelectorAll('button'),box=card.querySelector('input'),out=card.lastElementChild;let R=null;
+  const [run,csv]=card.querySelectorAll('button'),box=card.querySelector('input'),angle=card.querySelector('#qa-angle'),out=card.lastElementChild;let R=null;
   run.onclick=()=>{
-    R=qaEvaluate(ds,box.checked);csv.disabled=!R.rows.length;out.textContent='';
+    R=qaEvaluate(ds,box.checked,angle.checked);csv.disabled=!R.rows.length;out.textContent='';
     const el=(tag,text,parent=out)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
     const table=(head,rows,parent=out)=>{const w=el('div','',parent);w.style.overflowX='auto';const t=el('table','',w);t.className='sm';t.style.width='100%';
       [head,...rows].forEach(r=>{const tr=el('tr','',t);r.forEach(c=>el('td',c,tr).style.padding='2px 6px')})};
@@ -1832,13 +1858,14 @@ function qaProtocol(R,withUnsure){
     R.rows.forEach((r,i)=>{
       const nr=qaNr(r.id,i),h=el('p',`Aufnahme ${nr} · ${r.err==null?'keine gültigen Vergleiche':'Fehler '+f(r.err)+' mm'}`);h.style.fontWeight='bold';h.style.marginTop='14px';
       const mine=R.darts.filter(d=>d.id===r.id);
-      if(mine.length){table(['Nr.','K1 x/y','K2 x/y','K3 x/y','K1–K2','K1–K3','K2–K3','Mittel','Status'],mine.map((d,j)=>{
+      if(mine.length){table(['Nr.','K1 x/y','K2 x/y','K3 x/y','K1–K2','K1–K3','K2–K3','Mittel','Radius','ohne Winkel','Höhe','Status'],mine.map((d,j)=>{
         const c=k=>xy(d.m.find(n=>n.cam===k)),pd=(a,b)=>{const q=d.pairs.find(p=>p.a===a&&p.b===b);return q?f(q.d):'–'};
-        return[`${nr}.${j+1}`,c(1),c(2),c(3),pd(1,2),pd(1,3),pd(2,3),f(d.mean),d.max>20?'⚠️ Ausreißer':d.unsure?(box.checked?'unsicher':'nicht gewertet'):'✔']}));
+        return[`${nr}.${j+1}`,c(1),c(2),c(3),pd(1,2),pd(1,3),pd(2,3),f(d.mean),f(d.radius)+(d.radius>225.5?' (außerhalb 451 mm Ø)':''),f(d.flat),d.Z==null?'–':f(d.Z),d.max>20?'⚠️ Ausreißer':d.unsure?(box.checked?'unsicher':'nicht gewertet'):'✔']}));
         out.lastElementChild.querySelectorAll('td').forEach(td=>{td.style.border='1px solid #8884';td.style.whiteSpace='nowrap'})}
       R.hints.filter(x=>x.id===r.id&&x.text.includes('ohne Partner')).forEach(x=>el('p',x.text).className='sm');
     });
   };
+  angle.onchange=()=>{if(R)run.onclick()};
   box.onchange=()=>{if(R)run.onclick()};
   csv.onclick=()=>{
     const lines=['Aufnahme;Kamera 1;Kamera 2;Kamera 3;Darts;Paare;Mittlerer Fehler mm',...R.rows.map(r=>[r.id,...r.n,r.darts,r.pairs,r.err==null?'Keine gültigen Vergleiche':f(r.err)].join(';')),'','Aufnahme;Kamerapaar;Abstand mm;Zuordnung',
