@@ -1157,7 +1157,7 @@
                   <label for="tri-geometry-weight">Geometrie-Penalty</label><span><input id="tri-geometry-weight" type="range" min="0" max="20" step="1" style="width:78%"> <b id="tri-geometry-value"></b></span>
                   <label for="tri-pair-limit">Max. Streuung für 2er-Paar</label><span><input id="tri-pair-limit" type="range" min="4" max="18" step="1" style="width:78%"> <b id="tri-pair-value"></b></span>
                 </div>
-                <small class="opt-note">Die Paarentscheidung vergleicht Restfehler, Schnittwinkel, Sicht-/Verdeckungsgewichtung und Erkennungskonfidenz. Historische Zuverlässigkeit basiert nur auf mindestens fünf früheren Triangulations-Restfehlern pro Kamera. Regler gelten ab dem nächsten Dart.</small>
+                <small class="opt-note">Die Paarentscheidung vergleicht Restfehler, Schnittwinkel, Sicht-/Verdeckungsgewichtung und Erkennungskonfidenz. Die angezeigte Fusions-Konfidenz gewichtet Kameras nach ihrer Sichtqualität; ein einzelner plausibler Treffer wird nach dem Nachzüglerfenster trotzdem gezählt und ausdrücklich als unsicher markiert. Historische Zuverlässigkeit basiert nur auf mindestens fünf früheren Triangulations-Restfehlern pro Kamera. Regler gelten ab dem nächsten Dart.</small>
               </details>
               <div class="opt-row">
                 <label class="cam-toggle-label"><input type="checkbox" id="tri-rescue" checked><span>Einzelkamera-Rettung</span></label>
@@ -5336,6 +5336,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const k = w / engine.camSize.w, pt = p => (p ? { x: +(p.x * k).toFixed(1), y: +(p.y * k).toFixed(1) } : null);
         let calPts = null;
         try { const Hi = engine.Hinv || Homography.invert(engine.H); if (Hi && engine.camSize) calPts = CALIB_TARGETS.map(t => { const q = engine.dist(Homography.apply(Hi, t.x, t.y)); return { x: +(q.x / engine.camSize.w).toFixed(6), y: +(q.y / engine.camSize.h).toFixed(6) }; }); } catch (_) {}
+        // v1.22/v3: Nur das unveränderte Kameravideo wird in den Frame-Canvas kopiert. UI-Marker, Heatmaps, Kalibrierungs-Overlays und Annotationen werden NICHT in Bildpixel eingebrannt; Labels bleiben ausschließlich in JSON-Metadaten.
         // v1.22: keine Marker ins Datensatzbild zeichnen (sonst sieht der Test die Lösung)
         const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.92)); if (!blob) throw new Error('JPEG-Erzeugung fehlgeschlagen');
         const meta = { screenshot: true, singlePerTurn: true, camera: slot.name, t: Date.now(), w, h, cameraSession: slot.id, cal: calPts ? { pts: calPts, coordinateSpace: 'distorted-image', rms: engine.calibrationRms ?? null } : null, calibration: engine.H ? { H: engine.H.map(r=>r.slice()), k1: engine.k1 || 0, width: engine.camSize?.w || null, height: engine.camSize?.h || null, rms: engine.calibrationRms ?? null } : null, boardRadii: engine.cfg?.radii || null, triangulation: triActive(), dartLengthMm: engine.dartStats ? Math.round(engine.dartStats.lengthMm()) : null,
@@ -5639,7 +5640,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         tri.turnLog = [...tri.turnLog, { id: out.clusterId, x: out.board.x, y: out.board.y, label: out.label, points: out.points, unsure: true, method: out.triMethod, spreadMm: null, cams: [rec.slot.name], rejected: [], tiltDeg: res.tiltDeg ?? null, axisDir: null, lengthMm: null, t: Date.now() }].slice(-3);
         updateDsFinishButton();
         stats.darts.push({ k: rec.t, clusterId: out.clusterId, n: 1, ms: Date.now() - rec.t, unsure: true, cams: [rec.slot.id], rescued: true, points: out.points, label: out.label }); stats.rescued++; saveStats(); paintStats();
-        tri.last = `${rec.slot.name.replace('Kamera ', 'K')}: ${rec.label} nur von einer Kamera gesehen → als unsicher gezählt`; paintTri();
+        const singlePct = Math.round(Math.max(0, Math.min(1, Number(res.confidence) || 0)) * 100);
+        tri.last = `${rec.slot.name.replace('Kamera ', 'K')}: ${rec.label} nur von einer Kamera gesehen → trotzdem gezählt · Erkennungs-Konfidenz ${singlePct}% · Position unsicher`; paintTri();
         if (tri.turnLog.length >= lim) dsScheduleGroup();
         return;
       }
@@ -5755,7 +5757,13 @@ document.addEventListener('DOMContentLoaded', async () => {
           tri.last = `Doppelmeldung verworfen (nur ${(Math.hypot(dup.x - fx, dup.y - fy) * MM_PER_UNIT).toFixed(1)} mm neben einem bereits gezählten Dart)`; paintTri(); return;
         }
         const usedDetIndices=usedPair||dets.map((_,i)=>i).filter(i=>!f?.rejected?.includes(i)), usedDets=usedDetIndices.map(i=>dets[i]);
-        if(usedDets.length)meanConf=usedDets.reduce((a,m)=>a+cf(m),0)/usedDets.length;
+        if(usedDets.length) {
+          // Konfidenz folgt denselben Sichtgewichten wie die Positionsfusion:
+          // gute, quer auf den Dart blickende Kameras zählen stärker als verdeckte/flache Ansichten.
+          const vwByName = new Map((f?.viewW || []).map(v => [v.name, Math.max(0.08, Math.min(1, v.w || 1))]));
+          const weighted = usedDets.reduce((a,m) => { const w = vwByName.get(m.slot.name) ?? 1; return { c:a.c + cf(m)*w, w:a.w+w }; }, {c:0,w:0});
+          meanConf = weighted.w > 0 ? weighted.c / weighted.w : usedDets.reduce((a,m)=>a+cf(m),0)/usedDets.length;
+        }
         cl.members.forEach(m => { m.rec.confirmed = true; });
         {
           let A = 0, B = 0, C = 0, U = 0, V = 0;
@@ -5770,8 +5778,12 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         }
         out = Scoring.fromBoard(fx, fy, engine.cfg.radii);
+        const geometryConfidence = f?.geom ? (0.55 + 0.45 * Math.max(0, Math.min(1, f.geom.pairQ))) : 0.72;
+        const spreadConfidence = Math.exp(-Math.max(0, spread) / 12);
+        const cameraBonus = 0.06 * Math.max(0, usedDets.length - 1);
+        const fusionConfidence = Math.max(0, Math.min(0.99, meanConf * geometryConfidence * spreadConfidence + cameraBonus));
         Object.assign(out, { fused: true, triangulated: !!f, cameras: Math.max(1,usedDets.length||n), cam: res.cam, boardFlight: res.boardFlight, dartId: res.dartId, cameraAgreement: spread,
-          confidence: Math.max(0, Math.min(0.99, meanConf * (f && f.geom ? 0.6 + 0.4 * f.geom.pairQ : 1) * Math.exp(-spread / 12) + 0.08 * Math.max(0,usedDets.length - 1))), triMethod: method, triRejected: f ? f.rejected.map(i => dets[i].slot ? dets[i].slot.name : dets[i].name) : [], tiltDeg: (f && f.tiltDeg != null) ? f.tiltDeg : res.tiltDeg, dartLengthMm: f && f.lengthMm ? f.lengthMm : res.dartLengthMm });
+          confidence: fusionConfidence, confidenceParts: { detection: meanConf, geometry: geometryConfidence, agreement: spreadConfidence, cameras: usedDets.length||n }, triMethod: method, triRejected: f ? f.rejected.map(i => dets[i].slot ? dets[i].slot.name : dets[i].name) : [], tiltDeg: (f && f.tiltDeg != null) ? f.tiltDeg : res.tiltDeg, dartLengthMm: f && f.lengthMm ? f.lengthMm : res.dartLengthMm });
         label = `Triangulation · ${usedDets.length||n} Kamera${(usedDets.length||n)===1?'':'s'} genutzt`;
         if (spread > 8 || (f?.geom && f.geom.pairQ < tri.minParallaxQ)) out.unsure = true;
         if (usedPair) { out.unsure = true; out.triRejected = dets.filter((m, k) => !usedPair.includes(k)).map(m => m.slot.name); }

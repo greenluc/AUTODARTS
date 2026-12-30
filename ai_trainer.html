@@ -111,10 +111,10 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-zip">📦 ZIP laden</button><button class="btn" id="b-imgs">🖼️ Bilder laden</button><button class="btn" id="b-json">📄 JSON laden</button><button class="btn" id="b-clean">🧹 Daten bereinigen</button><button class="btn" id="b-audit">🩺 Qualität prüfen</button><button class="btn ac" id="b-ezip">⬇️ ZIP speichern</button><button class="btn" id="b-ejson">💾 JSON speichern</button></div>
 <input type="file" id="i-zip" accept=".zip" hidden><input type="file" id="i-imgs" accept="image/*" multiple hidden><input type="file" id="i-json" accept=".json" hidden></div>
 <div class="card"><h2>🖼️ Galerie &amp; Übersicht</h2>
-<div class="ov"><div><div class="st"><div>TRAIN<b id="n-tr">0</b></div><div>TEST<b id="n-va">0</b></div><div>Darts<b id="n-d">0</b></div><div>kalibriert<b id="n-c">0</b></div></div>
-<p class="sm" id="light" style="margin-top:6px"></p><p class="sm" id="caminfo" style="margin-top:2px"></p><p class="sm">TEST-Bilder werden nur bewertet; der Button verteilt alle Bilder auf TRAIN und ungefähr 7,5 % TEST. Ähnliche oder doppelte Bilder werden nicht entfernt. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Die drei Kamerabilder einer Aufnahme bleiben in der Galerie gruppiert, einzeln annotierbar und behalten jeweils ihre eigene Kalibrierung.</p></div>
-<div style="flex:0 0 150px"><canvas id="cov" width="150" height="150"></canvas><p class="sm">Abdeckung: <span style="color:#00ff88">TRAIN</span> <span style="color:#ffd43b">TEST</span></p></div></div>
-<div class="row"><select id="flt" style="width:auto"><option value="all">Alle Bilder</option><option value="unrev">Ungeprüft</option><option value="train">Nur TRAIN</option><option value="val">Nur TEST</option><option value="none">Ohne Annotation</option><option value="auto">Nur Vorschläge (⚙)</option><option value="0">Licht: dunkel</option><option value="1">Licht: mittel</option><option value="2">Licht: hell</option><option value="cam1">📷 Kamera 1</option><option value="cam2">📷 Kamera 2</option><option value="cam3">📷 Kamera 3</option><option value="cam0">Kamera unbekannt</option></select><button class="btn" id="b-split">🔀 Neu aufteilen · ca. 7,5 % TEST</button></div>
+<div class="ov"><div><div class="st" style="grid-template-columns:repeat(5,1fr)"><div>TRAIN<b id="n-tr">0</b></div><div>VALIDATION<b id="n-va">0</b></div><div>TEST<b id="n-test">0</b></div><div>ALLE BILDER<b id="n-total">0</b></div><div>Darts<b id="n-d">0</b></div></div>
+<p class="sm" id="light" style="margin-top:6px"></p><p class="sm" id="caminfo" style="margin-top:2px"></p><p class="sm">TEST-Bilder werden ausschließlich bewertet und nie trainiert. VALIDATION steuert Early Stopping. Der Button zum Neuaufteilen verteilt in drei getrennte Splits. Ähnliche oder doppelte Bilder werden nicht entfernt. Nur mit „Geprüft“ bestätigte TRAIN-Annotationen (auch leere Boards) fließen ins Training ein. Die drei Kamerabilder einer Aufnahme bleiben in der Galerie gruppiert, einzeln annotierbar und behalten jeweils ihre eigene Kalibrierung.</p></div>
+<div style="flex:0 0 150px"><canvas id="cov" width="150" height="150"></canvas><p class="sm">Abdeckung: <span style="color:#00ff88">TRAIN</span> <span style="color:#ffd43b">VALIDATION</span> <span style="color:#ff8b8b">TEST</span></p></div></div>
+<div class="row"><select id="flt" style="width:auto"><option value="all">Alle Bilder</option><option value="unrev">Ungeprüft</option><option value="train">Nur TRAIN</option><option value="val">Nur VALIDATION</option><option value="test">Nur TEST</option><option value="none">Ohne Annotation</option><option value="auto">Nur Vorschläge (⚙)</option><option value="0">Licht: dunkel</option><option value="1">Licht: mittel</option><option value="2">Licht: hell</option><option value="cam1">📷 Kamera 1</option><option value="cam2">📷 Kamera 2</option><option value="cam3">📷 Kamera 3</option><option value="cam0">Kamera unbekannt</option></select><button class="btn" id="b-split">🔀 Neu aufteilen · ca. 7,5 % TEST</button></div>
 <p class="sm" id="group-count"></p><div class="group-gal" id="groupgal"></div><h2>Einzelbilder – direkt anwählbar</h2>
 <div class="gal" id="gal"></div></div>
 </section>
@@ -128,7 +128,7 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 <div class="card">
 <h2>Annotation</h2>
 <div class="row"><div class="row"><button class="btn on" id="m-tip" style="color:#ff8787">🎯 Spitze (nur Spitze)</button></div><span id="slot" class="sm"></span></div>
-<div class="row"><div class="row"><button class="btn" id="s-tr">TRAIN</button><button class="btn" id="s-va">TEST</button></div><div class="row"><button class="btn dg" id="b-clr">Leeren</button><button class="btn dg" id="b-del">🗑️ Bild</button></div></div>
+<div class="row"><div class="row"><button class="btn" id="s-tr">TRAIN</button><button class="btn" id="s-va">VALIDATION</button><button class="btn" id="s-test">TEST</button></div><div class="row"><button class="btn dg" id="b-clr">Leeren</button><button class="btn dg" id="b-del">🗑️ Bild</button></div></div>
 <h2>Kalibrierung (19 Punkte)</h2>
 <p class="sm" id="cal"></p><p class="sm">Kalibrierung nach camera_tablet: dieselben 19 Anker (Bull, Single-Bull-Rand, 10 Doppel-Außenpunkte, 7 Triple-Außenpunkte), OpenCV-Autodetektion, robuste Homographie mit geometrischer Verfeinerung, Ausreißerprüfung und perspektivisches Board-Overlay. Auto-Kalibrierung benötigt OpenCV.js/Internet.</p>
 <div class="row" style="justify-content:flex-start"><button class="btn ac" id="b-acal">🤖 Auto</button><button class="btn" id="b-cedit">✏️ Punkte bearbeiten</button><button class="btn" id="b-cal">🔁 Manuell neu</button><button class="btn" id="b-calall">⇉ Auf alle (gleiche Größe)</button><button class="btn dg" id="b-calx">✕</button></div>
@@ -1003,7 +1003,7 @@ async function trainModel(m,size){
  const baseTr=units(m,'train'),va=units(m,'val'),tr=baseTr.flatMap(u=>Array.from({length:Math.max(1,Math.min(4,1+Math.floor((u.it.hardScore||0)/2)))},()=>u)),skip=ds.filter(i=>i.auto&&done(i).length).length;
  pool=ds.filter(i=>i.split==='train'&&!i.auto&&i.rev).flatMap(it=>done(it).map(d=>({it,d})));
  if(tr.length<4)return log(`Zu wenig Trainingsbilder (${tr.length}). Mit so wenigen Bildern ist keine belastbare Erkennung möglich; bitte mehr unabhängige Aufnahmen annotieren.`);
- if(va.length<8)log(`WARNUNG: Nur ${va.length} bestätigte Validierungsbeispiele. Für verschiedene Kameras/Dartboards möglichst mindestens 8–12 unabhängige TEST-Bilder aus mehreren Aufnahmeserien ergänzen.`);
+ if(va.length<8)log(`WARNUNG: Nur ${va.length} bestätigte Validierungsbeispiele. Für verschiedene Kameras/Dartboards möglichst mindestens 8–12 unabhängige VALIDATION-Bilder aus mehreren Aufnahmeserien ergänzen.`);
  training=true;stopF=false;hist={t:[],v:[]};updateUI();
  let net;
  if($('cont').checked&&nets[m]&&nets[m].size===size&&nets[m].net.inputs[0].shape[3]==6){net=nets[m].net;net.compile({optimizer:tf.train.adam(lr),loss:wLoss})}
@@ -1109,7 +1109,7 @@ async function pipeline(it){if(customDetector){
 $('b-pred').onclick=async()=>{const it=ds[cur];if(!it||(!nets[1]&&!customDetector))return;
  it.preds=await pipeline(it);log(`${it.preds.length} Dart(s) mit dem aktiven KI-Modell erkannt.`);draw()};
 $('b-take').onclick=()=>{const it=ds[cur];if(it&&it.preds&&it.preds.length){it.darts=it.preds.slice(0,MAXD).map(tipOnlyDart);it.preds=[];it.auto=true;updateUI();log('Vorschlag übernommen – prüfen/korrigieren, dann ✔ Geprüft.')}};
-$('b-eval').onclick=async()=>{if(!nets[1]&&!customDetector)return;let items=ds.filter(i=>i.split==='val'&&!i.auto&&i.rev);
+$('b-eval').onclick=async()=>{if(!nets[1]&&!customDetector)return;let items=ds.filter(i=>i.split==='test'&&!i.auto&&i.rev);
  if(!items.length)return log('Keine bestätigten TEST-Bilder. Bilder als TEST markieren, annotieren und mit „Geprüft“ bestätigen.');
  let gt=0,hit=0,fp=0;const tipErr=[],boardErr=[],by=[0,1,2].map(()=>({g:0,h:0})),byCam=[0,1,2,3].map(()=>({g:0,h:0}));
  for(const it of items){const W=it.img.naturalWidth,H=it.img.naturalHeight,P=await pipeline(it),used=new Set,bc=by[it.lc],camBc=byCam[camOf(it)||0],tol=.02*Math.max(W,H);it.lastEval={miss:0,tipError:0};
@@ -1194,7 +1194,7 @@ async function addImg(url,name,split){const img=await new Promise((ok,no)=>{cons
  const g=grayOf(img);let s=0,q=0;for(const v of g.g){s+=v;q+=v*v}const mu=s/g.g.length;ds.push({name,url,img,th:t.toDataURL('image/jpeg',.7),g,mu,sd:Math.sqrt(q/g.g.length-mu*mu),key,split,lc:1,darts:[],preds:[],cal:null,auto:false,rev:false});return true}
 function annList(){
  return ds.filter(d=>d.rev||d.auto||done(d).length||d.cal).map(d=>({
-  path:d.archivePath||`images/${d.split==='val'?'val':'train'}/${d.name}`,
+  path:d.archivePath||`images/${d.split==='test'?'test':d.split==='val'?'val':'train'}/${d.name}`, 
   name:d.name,split:d.split,auto:!!d.auto,rev:!!d.rev,
   camera:camOf(d)?('Kamera '+camOf(d)):null,captureGroup:captureGroupOf(d)||null,
   darts:(d.darts||[]).filter(q=>q&&q.tip).map(q=>({tip:{x:q.tip.x,y:q.tip.y}})),
@@ -1216,7 +1216,7 @@ function applyAnn(list){
   it.darts=valid.map(q=>({tip:{x:q.tip.x,y:q.tip.y}}));
   if(a.camera)it.camera=a.camera;else{const c=camOf({archivePath:ap,name:a.name});if(c)it.camera='Kamera '+c}
   it.captureGroup=a.captureGroup||null;
-  it.split=a.split==='val'?'val':a.split==='train'?'train':it.split;
+  it.split=['train','val','test'].includes(a.split)?a.split:it.split;
   it.auto=!!a.auto;it.rev=!!a.rev||(!it.auto&&valid.length>0);
   if(a.cal&&Array.isArray(a.cal.pts)&&a.cal.pts.length===19){
    try{
@@ -1238,18 +1238,18 @@ function applyAnn(list){
 }
 const dl=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)};
 function auditDataset(){
- let badAnn=0,odd=0,badCal=0,good=0,train=0,val=0,unlabelled=0;const issues=[];
+ let badAnn=0,odd=0,badCal=0,good=0,train=0,val=0,test=0,unlabelled=0;const issues=[];
  ds.forEach(it=>{const darts=done(it);if(!it.rev||it.auto)unlabelled++;
   if(darts.length>MAXD){badAnn++;issues.push(`${it.name}: mehr als ${MAXD} Darts`)}
   darts.forEach((d,i)=>{const tx=d.tip.x*it.img.naturalWidth,ty=d.tip.y*it.img.naturalHeight;if(tx<2||ty<2||tx>it.img.naturalWidth-2||ty>it.img.naturalHeight-2){odd++;issues.push(`${it.name}: Dart ${i+1} Spitze liegt am Bildrand (${tx.toFixed(0)}, ${ty.toFixed(0)} px)`)} });
   if(it.calWarning){badCal++;issues.push(`${it.name}: ${it.calWarning}`)}else if(it.cal&&it.cal.rms>3){badCal++;issues.push(`${it.name}: Kalibrierfehler ${(it.cal.rms*170/91).toFixed(2)} mm`)}else if(it.cal)good++;
-  if(it.rev&&!it.auto&&darts.length){if(it.split==='val')val++;else train++}
+  if(it.rev&&!it.auto&&darts.length){if(it.split==='val')val++;else if(it.split==='test')test++;else train++}
  });
- log(`DATEN-CHECK: ${ds.length} Bilder · ${train} bestätigte TRAIN · ${val} bestätigte TEST · ${unlabelled} ungeprüft/ohne bestätigte Darts · ${odd} auffällige Spitzen (Bildrand) · ${badCal} schlechte Kalibrierungen · ${good} brauchbare Kalibrierungen.`);
+ log(`DATEN-CHECK: ${ds.length} Bilder · ${train} bestätigte TRAIN · ${val} bestätigte VALIDATION · ${test} bestätigte TEST · ${unlabelled} ungeprüft/ohne bestätigte Darts · ${odd} auffällige Spitzen (Bildrand) · ${badCal} schlechte Kalibrierungen · ${good} brauchbare Kalibrierungen.`);
  [1,2,3,0].forEach(c=>{const n=ds.filter(d=>camOf(d)===c).length;if(n)log(`   Kamera ${c||'?'}: ${n} Bild(er) · ${ds.filter(d=>camOf(d)===c&&d.rev&&!d.auto).length} geprüft`)})
  issues.slice(0,20).forEach(x=>log('⚠️ '+x));
  if(!issues.length)log('Keine offensichtlichen Annotations-/Kalibrierungsprobleme gefunden.');
- if(val<8)log('Empfehlung: TEST um unabhängige Aufnahmen verschiedener Perspektiven und Boards erweitern.');
+ if(val<8)log('Empfehlung: VALIDATION um unabhängige Aufnahmen verschiedener Perspektiven und Boards erweitern.');if(test<8)log('Empfehlung: TEST um unabhängige Aufnahmen verschiedener Perspektiven und Boards erweitern.');
 }
 $('b-audit').onclick=auditDataset;
 $('b-clean').onclick=cleanDataset;
@@ -1266,7 +1266,7 @@ $('i-zip').onchange=async e=>{
    if(!/\.(jpe?g|png|webp|bmp)$/i.test(p))continue;
    const archivePath=p.replace(/\\/g,'/');
    if(ds.some(d=>d.archivePath===archivePath)){existing++;continue}
-   const blob=await E.async('blob'),added=await addImg(URL.createObjectURL(blob),p.split('/').pop(),/(^|\/)(val|test)(\/|$)/i.test(p)?'val':'train');
+   const blob=await E.async('blob'),added=await addImg(URL.createObjectURL(blob),p.split('/').pop(),/(^|\/)test(\/|$)/i.test(p)?'test':/(^|\/)val(\/|$)/i.test(p)?'val':'train');
    if(added){
     const it=ds[ds.length-1];it.archivePath=archivePath;it.sourceType=blob.type||'image/jpeg';{const c=camOf(it);if(c)it.camera='Kamera '+c}n++;
    }
@@ -1294,7 +1294,7 @@ $('b-ezip').onclick=async()=>{
   for(const it of ds){
    const ext=(it.name.match(/\.(jpe?g|png|webp|bmp)$/i)||[])[0]||'.jpg';
    const camDir=camOf(it)?('Kamera'+camOf(it)+'/'):'ohneKamera/';
-const path=`images/${it.split==='val'?'val':'train'}/${camDir}${String(manifest.length+1).padStart(5,'0')}_${it.name.replace(/[\\\\/:*?"<>|]/g,'_')}`;
+const path=`images/${it.split==='test'?'test':it.split==='val'?'val':'train'}/${camDir}${String(manifest.length+1).padStart(5,'0')}_${it.name.replace(/[\\\\/:*?"<>|]/g,'_')}`;
    const blob=await new Promise((resolve,reject)=>{
     if(it.img.src.startsWith('blob:')||it.img.src.startsWith('data:')){
      fetch(it.img.src).then(r=>r.blob()).then(resolve,reject);
@@ -1310,21 +1310,21 @@ const path=`images/${it.split==='val'?'val':'train'}/${camDir}${String(manifest.
     cal:it.cal&&{pts:it.cal.pts,H:it.cal.H,rms:it.cal.rms,coordinateSpace:'distorted-image'}});
   }
   z.file('annotations.json',JSON.stringify({format:'dart-ai-annotations',version:2,annotations:manifest},null,2));
-   z.file('README.txt','Dart AI Trainer Dataset (TIP-ONLY, 3 Kameras getrennt)\nBilder liegen unter images/train bzw. images/val, getrennt nach Kamera: Kamera1/ Kamera2/ Kamera3/ (ohneKamera/ falls nicht erkannt).\nannotations.json enthält Pfad, Split, camera, captureGroup, nur Spitzen (tip) und Kalibrierung. Flights werden nicht mehr gespeichert.\nKoordinaten x/y sind normalisiert (0 bis 1), Ursprung links oben.\n');
+   z.file('README.txt','Dart AI Trainer Dataset (TIP-ONLY, 3 Kameras getrennt)\nBilder liegen getrennt unter images/train, images/val (VALIDATION) und images/test, jeweils nach Kamera: Kamera1/ Kamera2/ Kamera3/ (ohneKamera/ falls nicht erkannt).\nannotations.json enthält Pfad, Split, camera, captureGroup, nur Spitzen (tip) und Kalibrierung. Flights werden nicht mehr gespeichert.\nKoordinaten x/y sind normalisiert (0 bis 1), Ursprung links oben.\n');
   dl(await z.generateAsync({type:'blob'}),`dart-dataset-${Date.now()}.zip`);
   log(`ZIP exportiert: ${manifest.length} Bilder mit passgenauen Annotationen.`);
  }catch(err){log('ZIP-Exportfehler: '+err.message)}
 };
 function splitAllImages(){
  lightClasses();
- const wanted=ds.length>1?Math.min(ds.length-1,Math.round(ds.length*.075)):0;
- const rank=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
- const testSet=new Set(ds.map((d,i)=>({d,i,k:rank((d.archivePath||d.name)+'#'+i)})).sort((a,b)=>a.k-b.k||a.i-b.i).slice(0,wanted).map(x=>x.d));
- let trainImages=0,testImages=0;
- ds.forEach(d=>{d.split=testSet.has(d)?'val':'train';if(d.split==='val')testImages++;else trainImages++});
- const pct=ds.length?100*testImages/ds.length:0;
- log(`Split abgeschlossen: alle ${ds.length} Bilder behalten und zugeordnet · ${trainImages} TRAIN · ${testImages} TEST (${pct.toFixed(1)} %, Ziel 7,5 %). Ähnliche/identische Bilder wurden nicht entfernt.`);
- updateUI();
+ // Group-aware split: all camera views from one captureGroup stay in one partition.
+ const groups=new Map();ds.forEach((d,i)=>{const k=captureGroupOf(d)||('single:'+i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(d)});
+ const ranked=[...groups.entries()].map(([k,items])=>{let h=2166136261;for(let i=0;i<k.length;i++)h=Math.imul(h^k.charCodeAt(i),16777619);return{k,items,h:h>>>0}}).sort((a,b)=>a.h-b.h);
+ const total=ds.length;let targetTest=total>=3?Math.max(1,Math.round(total*.15)):0,targetVal=total>=3?Math.max(1,Math.round(total*.15)):0;
+ let test=0,val=0;for(const g of ranked){if(test<targetTest){g.items.forEach(d=>d.split='test');test+=g.items.length}else if(val<targetVal){g.items.forEach(d=>d.split='val');val+=g.items.length}else g.items.forEach(d=>d.split='train')}
+ // Ensure all partitions exist when there are at least three groups.
+ if(ranked.length>=3){const counts=['train','val','test'].map(k=>ranked.filter(g=>g.items[0].split===k).length);['train','val','test'].forEach((k,i)=>{if(!counts[i]){const g=ranked.pop();g.items.forEach(d=>d.split=k)}})}
+ log(`Split abgeschlossen: ${ds.length} Bilder · ${ds.filter(d=>d.split==='train').length} TRAIN · ${ds.filter(d=>d.split==='val').length} VALIDATION · ${ds.filter(d=>d.split==='test').length} TEST. Kameraansichten derselben Aufnahme bleiben zusammen.`);updateUI();
 }
 $('b-split').onclick=splitAllImages;
 function lightClasses(){const n=ds.length,s=ds.map(d=>d.mu).sort((a,b)=>a-b),t1=s[Math.floor(n/3)],t2=s[Math.floor(2*n/3)];ds.forEach(d=>{d.lc=n<3?1:d.mu<t1?0:d.mu<t2?1:2})}
@@ -1332,7 +1332,7 @@ function lightClasses(){const n=ds.length,s=ds.map(d=>d.mu).sort((a,b)=>a-b),t1=
 /* ---------- Annotation UI ---------- */
 function setTool(t){tool='tip';const b=$('m-tip');if(b)b.classList.add('on')}
 $('m-tip').onclick=()=>setTool('tip');
-$('s-tr').onclick=()=>{if(ds[cur]){ds[cur].split='train';updateUI()}};$('s-va').onclick=()=>{if(ds[cur]){ds[cur].split='val';updateUI()}};
+$('s-tr').onclick=()=>{if(ds[cur]){ds[cur].split='train';updateUI()}};$('s-va').onclick=()=>{if(ds[cur]){ds[cur].split='val';updateUI()}};$('s-test').onclick=()=>{if(ds[cur]){ds[cur].split='test';updateUI()}};
 $('b-clr').onclick=()=>{if(ds[cur]){ds[cur].darts=[];ds[cur].preds=[];updateUI()}};
 $('b-prev').onclick=()=>{if(cur>0){cur--;updateUI()}};$('b-next').onclick=()=>{if(cur<ds.length-1){cur++;updateUI()}};
 $('b-del').onclick=()=>{if(cur<0)return;ds.splice(cur,1);cur=ds.length?Math.min(cur,ds.length-1):-1;updateUI()};
@@ -1392,7 +1392,7 @@ function draw(){const it=ds[cur];if(!it){cnv.width=640;cnv.height=480;cx.fillSty
 
 function drawCov(){const c=$('cov'),x=c.getContext('2d'),R=68,X=75,Y=75;x.clearRect(0,0,150,150);x.strokeStyle='rgba(255,255,255,.25)';x.lineWidth=1;
  [6.35,15.9,99,107,162,170].forEach(r=>{x.beginPath();x.arc(X,Y,r/170*R,0,7);x.stroke()});for(let k=0;k<20;k++){const t=(9+18*k-90)*Math.PI/180;x.beginPath();x.moveTo(X+15.9/170*R*Math.cos(t),Y+15.9/170*R*Math.sin(t));x.lineTo(X+R*Math.cos(t),Y+R*Math.sin(t));x.stroke()}
- ds.forEach(it=>{if(!it.cal||it.auto)return;done(it).forEach(d=>{const q=calMap(it.cal,d.tip);x.fillStyle=it.split==='val'?'#ffd43b':'#00ff88';x.beginPath();x.arc(X+q[0]*R,Y+q[1]*R,2.5,0,7);x.fill()})})}
+ ds.forEach(it=>{if(!it.cal||it.auto)return;done(it).forEach(d=>{const q=calMap(it.cal,d.tip);x.fillStyle=it.split==='test'?'#ff8b8b':it.split==='val'?'#ffd43b':'#00ff88';x.beginPath();x.arc(X+q[0]*R,Y+q[1]*R,2.5,0,7);x.fill()})})}
 
 function setModel(){active=1;$('desc').innerHTML=DESC[1];$('size').innerHTML=SIZES[1].map(v=>`<option${v==(nets[1]?nets[1].size:256)?' selected':''}>${v}</option>`).join('');updateUI()}
 
@@ -1426,24 +1426,24 @@ function renderGroupNav(){
 }
 
 function updateUI(){
- lightClasses();const it=ds[cur],ok=d=>d.rev&&!d.auto,tr=ds.filter(d=>d.split==='train'&&ok(d)).length,va=ds.filter(d=>d.split==='val'&&ok(d)).length,nd=ds.filter(d=>d.split==='train'&&ok(d)).length,nDarts=ds.reduce((a,d)=>a+done(d).length,0),nc=ds.filter(d=>d.cal).length;
- $('n-tr').textContent=tr;$('n-va').textContent=va;$('n-d').textContent=nDarts;$('n-c').textContent=nc;
+ lightClasses();const it=ds[cur],ok=d=>d.rev&&!d.auto,tr=ds.filter(d=>d.split==='train').length,va=ds.filter(d=>d.split==='val').length,te=ds.filter(d=>d.split==='test').length,nd=ds.filter(d=>d.split==='train'&&ok(d)).length,nDarts=ds.reduce((a,d)=>a+done(d).length,0);
+ $('n-tr').textContent=tr;$('n-va').textContent=va;$('n-test').textContent=te;$('n-total').textContent=ds.length;$('n-d').textContent=nDarts;
  const lc=[0,1,2].map(c=>ds.filter(d=>d.lc===c).length),mus=ds.map(d=>d.mu); $('light').textContent=ds.length?`Licht (Ø Pixelhelligkeit ${Math.min(...mus).toFixed(0)}–${Math.max(...mus).toFixed(0)}): ${LICO[0]} ${lc[0]} · ${LICO[1]} ${lc[1]} · ${LICO[2]} ${lc[2]}`:'';
  const camEl=$('caminfo');if(camEl)camEl.textContent=ds.length?('Kameras getrennt: '+[1,2,3,0].map(c=>`K${c||'?'}: ${ds.filter(d=>camOf(d)===c).length} (${ds.filter(d=>camOf(d)===c&&d.rev&&!d.auto).length} geprüft, ${ds.filter(d=>camOf(d)===c&&d.split==='val'&&d.rev&&!d.auto).length} TEST)`).join(' · ')):'';
- $('cnt').textContent=it?`Bild ${cur+1}/${ds.length} · ${it.name} · ${camLabel(it)} · ${LICO[it.lc]} Ø${it.mu.toFixed(0)} · ${it.split==='val'?'TEST':'TRAIN'}${it.rev?' · ✔ geprüft':it.auto?' · ⚙ Vorschlag':''}`:'Keine Bilder';
- if(it){$('slot').textContent=`Dart ${Math.min(MAXD,done(it).length+1)}/${MAXD}`;$('s-tr').classList.toggle('on',it.split==='train');$('s-va').classList.toggle('on',it.split==='val')}
+ $('cnt').textContent=it?`Bild ${cur+1}/${ds.length} · ${it.name} · ${camLabel(it)} · ${LICO[it.lc]} Ø${it.mu.toFixed(0)} · ${it.split==='test'?'TEST':it.split==='val'?'VALIDATION':'TRAIN'}${it.rev?' · ✔ geprüft':it.auto?' · ⚙ Vorschlag':''}`:'Keine Bilder';
+ if(it){$('slot').textContent=`Dart ${Math.min(MAXD,done(it).length+1)}/${MAXD}`;$('s-tr').classList.toggle('on',it.split==='train');$('s-va').classList.toggle('on',it.split==='val');$('s-test').classList.toggle('on',it.split==='test')}
  $('cal').textContent=calMode?`Kalibrierung: Punkt ${calPts.length+1}/19 – ${ANC[calPts.length][2]} (Entf = zurück)`:it&&it.cal?(calEdit?'Punkte ziehen zum Korrigieren · ':'')+(it.cal.conf!=null?`Auto-Kalibrierung (Konfidenz ${Math.round(it.cal.conf*100)} %)`:'Manuell kalibriert')+` · RMS ${(it.cal.rms*170/91).toFixed(2)} mm · Ausreißer ${(it.cal.dropped||[]).length}`:'Nicht kalibriert – „Auto“ klicken oder 19 Punkte setzen.';
  if(it&&it.calWarning)$('cal').textContent+=' ⚠️ '+it.calWarning;
  $('b-cal').classList.toggle('on',calMode);$('b-cedit').classList.toggle('on',calEdit);
  $('prog').textContent=`Geprüft ${ds.filter(d=>d.rev).length}/${ds.length}`;const N=!!nets[1],any=!!nets[1]||!!customDetector;
  $('b-prev').disabled=cur<=0;$('b-next').disabled=cur<0||cur>=ds.length-1;$('b-del').disabled=cur<0;$('b-ezip').disabled=$('b-ejson').disabled=!ds.length;
- $('b-train').disabled=training||!nd;$('b-stop').disabled=!training;$('b-pred').disabled=!any||cur<0||training;$('b-take').disabled=!any||cur<0;$('b-eval').disabled=!any||training||!va;$('b-exp').disabled=!N||training;$('b-snip').disabled=!N;
+ $('b-train').disabled=training||!nd;$('b-stop').disabled=!training;$('b-pred').disabled=!any||cur<0||training;$('b-take').disabled=!any||cur<0;$('b-eval').disabled=!any||training||!ds.some(d=>d.split==='test'&&d.rev&&!d.auto);$('b-exp').disabled=!N||training;$('b-snip').disabled=!N;
  const f=$('flt').value,gal=$('gal');gal.innerHTML='';
- ds.forEach((d,i)=>{if(f=='unrev'&&d.rev||f=='train'&&d.split!='train'||f=='val'&&d.split!='val'||f=='none'&&done(d).length||f=='auto'&&!d.auto||/^[012]$/.test(f)&&d.lc!=+f||/^cam[123]$/.test(f)&&camOf(d)!=+f.slice(3)||f=='cam0'&&camOf(d)!=0)return;
+ ds.forEach((d,i)=>{if(f=='unrev'&&d.rev||f=='train'&&d.split!='train'||f=='val'&&d.split!='val'||f=='test'&&d.split!='test'||f=='none'&&done(d).length||f=='auto'&&!d.auto||/^[012]$/.test(f)&&d.lc!=+f||/^cam[123]$/.test(f)&&camOf(d)!=+f.slice(3)||f=='cam0'&&camOf(d)!=0)return;
   const e=document.createElement('div');e.className='th'+(i==cur?' cur':'');
   e.innerHTML=`<div class="th-media" style="aspect-ratio:${d.img.naturalWidth}/${d.img.naturalHeight}"><img src="${d.th}">`+
   done(d).map(q=>`<i class="tip" style="left:${q.tip.x*100}%;top:${q.tip.y*100}%"></i>`).join('')+
-  `</div><div><span style="color:${d.split=='val'?'#ffd43b':'#00ff88'}">${d.split=='val'?'TEST':'TRAIN'} ${LICO[d.lc]} · K${camOf(d)||'?'}</span><span>${d.rev?'✔':d.auto?'⚙':''}${d.cal?'📐':''}${done(d).length}🎯</span></div>`;
+  `</div><div><span style="color:${d.split=='test'?'#ff8b8b':d.split=='val'?'#ffd43b':'#00ff88'}">${d.split=='test'?'TEST':d.split=='val'?'VALIDATION':'TRAIN'} ${LICO[d.lc]} · K${camOf(d)||'?'}</span><span>${d.rev?'✔':d.auto?'⚙':''}${d.cal?'📐':''}${done(d).length}🎯</span></div>`;
   e.onclick=()=>{cur=i;calMode=false;calEdit=false;calPts=[];go('edit')};gal.append(e)});
  renderCaptureGroups();renderGroupNav();drawCov();draw()}
 
