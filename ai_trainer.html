@@ -141,8 +141,8 @@ details summary{cursor:pointer;font-size:.8rem;color:var(--gr);margin:4px 0}deta
 </div></div></section>
 
 <section class="scr" id="s-train"><div class="card">
-<h2>🧠 Modell trainieren</h2>
-<p class="sm">TIP-ONLY: Ein Ganzbild-Deep-Learning-Modell (CNN/U-Net-ähnlicher Encoder-Decoder) lernt aus geprüften Bildern und erkennt bis zu drei <b>Spitzen</b> gleichzeitig – mit Perspektiv-, Dreh- und Licht-Augmentation. Es erzeugt <b>eine Heatmap nur für die Spitzen</b> (kein Flight mehr). Jeder Peak = ein Dart. Das macht das Training einfacher und robuster (keine Flight-Verwechslungen, keine Punkte außerhalb des Bildes).</p>
+<h2>?? Modell trainieren</h2>
+<p class="sm">TIP-ONLY: Ein Ganzbild-Modell erkennt bis zu drei <b>Spitzen</b> gleichzeitig – mit Perspektiv-, Dreh- und Licht-Augmentation. Es erzeugt <b>eine Heatmap nur für die Spitzen</b> (kein Flight mehr). Jeder Peak = ein Dart. Das macht das Training einfacher und robuster (keine Flight-Verwechslungen, keine Punkte außerhalb des Bildes).</p>
 <details><summary><b>Wie das Modell arbeitet &amp; was der Fehler bedeutet</b></summary><p class="sm">Pro Trainingsbild vergleicht das Modell seine eine Heatmap nur für die Spitzen mit den von dir geprüften Markierungen. Der <b>Loss</b> ist ein Focal-Heatmap-Loss: echte Spitzen werden stärker gewichtet als leere Hintergrundpixel. Niedriger ist besser, aber allein kein Genauigkeitsmaß. Train-Loss misst bekannte Trainingsbilder; Validierungs-Loss misst zurückgehaltene Bilder und zeigt, ob das Modell auf neue Aufnahmen überträgt. Das Training speichert das beste Validierungsmodell und stoppt bei ausbleibender Verbesserung (Early Stopping). Die eigentliche Treffergenauigkeit in Pixeln, Trefferquote und Fehlalarme werden separat im Reiter „Bewerten“ gemessen.</p><p class="sm">Ablauf: Du annotierst → lässt KI-Vorschläge anzeigen → korrigierst die Spitze → klickst „Geprüft“ → nur diese bestätigten Markierungen fließen ins Training ein. KI-Vorschläge allein werden nicht automatisch als Wahrheit übernommen. So entsteht ein kontrollierter Feedback-Kreislauf.</p></details>
 <p class="sm" id="desc"></p>
 <div class="row"><label>Eingabegröße</label><select id="size"></select></div>
@@ -987,7 +987,7 @@ const wLoss=(yt,raw)=>tf.tidy(()=>{
  const npos=tf.maximum(tf.sum(pos),1),nall=tf.scalar(yt.size);
  return tf.add(tf.div(tf.sum(posLoss),npos),tf.mul(.25,tf.div(tf.sum(negLoss),nall)));
 });
-function build(size,pools,lr){const i=tf.input({shape:[size,size,6]});let x=i;
+function build(size,pools,lr){if(mobileBase)return buildMobile(mobileBase,size,pools,lr);const i=tf.input({shape:[size,size,6]});let x=i;
  const c=f=>{x=tf.layers.conv2d({filters:f,kernelSize:3,padding:'same',activation:'relu'}).apply(x)},p=()=>{x=tf.layers.maxPooling2d({poolSize:2}).apply(x)};
  c(16);p();c(32);if(pools>1)p();c(48);c(48);const f=x;
  p();c(64);c(64);c(64);x=tf.layers.upSampling2d({size:[2,2]}).apply(x);x=tf.layers.concatenate().apply([x,f]);c(48);c(32); // globaler Kontext plus hochaufgelöster Decoder (Stride 2)
@@ -1002,24 +1002,14 @@ const atmen=()=>new Promise(r=>{const c=new MessageChannel();c.port1.onmessage=(
 function trainInfo(text){let e=$('train-live');if(!e){e=document.createElement('p');e.id='train-live';e.setAttribute('role','status');e.style.fontWeight='bold';$('b-train').parentElement.after(e)}e.textContent=text}
 async function samples(list,m,size,stride,aug){const out=[];for(const u of list){out.push(sample(u,m,size,stride,aug));await atmen()}return out}
 async function trainModel(m,size){
-  if(training||busy)return;
-  training=true; // vor dem ersten await sperren, damit Doppelklick keine parallelen Trainings startet
-  const sizeNum=Number(size), epochs=Number($('ep').value), batch=Number($('bs').value), rate=Number($('lr').value);
-  if(!window.tf){training=false;const msg='TensorFlow.js konnte nicht geladen werden. Internetverbindung/CDN prüfen und Seite neu laden.';trainInfo(msg);log(msg);updateUI();return;}
-  if(!Number.isInteger(sizeNum)||sizeNum<64||sizeNum>512||sizeNum%2!==0||!Number.isInteger(epochs)||epochs<1||!Number.isInteger(batch)||batch<1||!Number.isFinite(rate)||rate<=0){training=false;const msg='Ungültige Trainingseinstellungen. Bildgröße muss gerade (64–512), Epochen/Batch positiv und Lernrate größer als 0 sein.';trainInfo(msg);log(msg);updateUI();return;}
-  const ready=ds.filter(i=>i.split==='train'&&!i.auto&&i.rev);
-  if(ready.length<4){training=false;const msg=`Zu wenig geprüfte TRAIN-Bilder (${ready.length}/mindestens 4). Bilder importieren, Annotationen prüfen und als TRAIN markieren. Eine Board-Kalibrierung ist fürs Spitzen-Training nicht erforderlich.`;trainInfo(msg);log(msg);updateUI();return;}
-  trainInfo('Deep-Learning-Training wird vorbereitet …');await new Promise(r=>setTimeout(r,50));
+  if(training)return;
+  trainInfo('Vorbereitung läuft …');await new Promise(r=>setTimeout(r,50));
   try{
    await tf.ready();
    if(tf.getBackend()!=='webgl'){try{await tf.setBackend('webgl');await tf.ready()}catch(_){}}
-   await runTraining(m,sizeNum);
-  }catch(err){
-   console.error(err);
-   const reason=err&&err.message?err.message:String(err);
-   const t='Trainingsfehler: '+reason+'. Board nicht erkannt? Die Board-Kalibrierung ist optional; fürs Training zählen geprüfte TRAIN-Bilder. Bei Speicherfehlern „Tablet / schwaches Gerät“ oder Batch 2 wählen.';
-   trainInfo(t);log(t);
-  }finally{training=false;updateUI()}
+   await runTraining(m,size);
+  }catch(err){console.error(err);const t='Trainingsfehler: '+err.message+' – kleinere Bildgröße oder Batch 2 probieren, dann die Seite neu laden.';trainInfo(t);log(t)}
+  finally{training=false;updateUI()}
 }
 async function runTraining(m,size){
  cleanDataset();
@@ -1058,7 +1048,7 @@ async function runTraining(m,size){
   log(stopF?'Training gestoppt.':'Training abgeschlossen.');trainInfo(stopF?'Training gestoppt.':'Training abgeschlossen.');
  }catch(err){if(bestWeights)bestWeights.forEach(w=>w.dispose());throw err}
 }
-$('b-train').onclick=()=>{const selected=$('size').value;if(!selected){const msg='Bitte zuerst eine gültige Eingabegröße auswählen.';trainInfo(msg);log(msg);return}trainModel(1,Number(selected))};
+$('b-train').onclick=()=>trainModel(1,+$('size').value);
 $('b-stop').onclick=()=>{stopF=true};
 
 /* ---------- Interaktive Spitzen-Heatmap (nur Spitze, 1 Kanal) ---------- */
@@ -1151,7 +1141,7 @@ $('b-eval').onclick=async()=>{if(!nets[1]&&!customDetector)return;let items=ds.f
  const fn=gt-hit,prec=hit/Math.max(1,hit+fp),rec=hit/Math.max(1,hit+fn),f1=2*prec*rec/Math.max(1e-9,prec+rec),mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0,median=a=>{if(!a.length)return 0;const b=a.slice().sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
  $('ev-prec').textContent=(100*prec).toFixed(1)+'%';$('ev-rec').textContent=(100*rec).toFixed(1)+'%';$('ev-f1').textContent=(100*f1).toFixed(1)+'%';$('ev-fp').textContent=String(fp);$('ev-flight').textContent=hit+'/'+gt;
  $('eval-note').textContent=`${items.length} bestätigte TEST-Bilder · ${gt} echte Darts · ${hit} Spitzen-Treffer · ${fn} übersehen · Spitzenfehler Ø ${mean(tipErr).toFixed(1)} px / Median ${median(tipErr).toFixed(1)} px${boardErr.length?` · kalibrierter Spitzenfehler Ø ${mean(boardErr).toFixed(1)} mm`:''}. Treffergrenze: 2 % der längeren Bildseite. TEST-Auswertung verändert keine Trainingsgewichte.`;
- qaModel(typeof boardErr!=='undefined'?boardErr:[],hit,gt,fp);
+ qaModel(boardErr,hit,gt,fp);
  log(`TEST: Precision ${(100*prec).toFixed(1)} %, Recall ${(100*rec).toFixed(1)} %, F1 ${(100*f1).toFixed(1)} %, ${fp} Fehlalarme, ${fn} übersehene Darts. Ø Spitzenfehler ${mean(tipErr).toFixed(1)} px.`);
  by.forEach((v,i)=>v.g&&log(`   ${LICO[i]} ${LNAME[i]}: ${v.h}/${v.g} Treffer`));
  byCam.forEach((v,i)=>{if(v.g)log(`   Kamera ${i||'?'}: ${v.h}/${v.g} Spitzen-Treffer`)});
@@ -1845,9 +1835,7 @@ function qaEvaluate(items,withUnsure,useAngle=true){
 }
 function qaModel(err,hit,gt,fp){
   const el=document.getElementById('qa-model');if(!el)return;
-  // Fehlende Board-Fehlerwerte dürfen die Modell-/Training-Auswertung nicht abbrechen.
-  const safeErr=Array.isArray(err)?err:[];
-  const s=qaStats(safeErr),h=qaEvaluate(ds,false),f=v=>v.toFixed(2).replace('.',',');
+  const s=qaStats(err),h=qaEvaluate(ds,false),f=v=>v.toFixed(2).replace('.',',');
   el.textContent=`Modell auf TEST: ${hit}/${gt} Spitzen gefunden, ${fp} Fehlalarme, `+(s?`Median ${f(s.Median)} mm, 90 % unter ${f(s['90. Perzentil'])} mm (nur Treffer)`:'kein mm-Wert')+(h.all?`. Kamera-Vergleich deiner Annotationen: Median ${f(h.all.Median)} mm je Aufnahme (grober Richtwert).`:'.');
   log(el.textContent);
 }
@@ -1938,6 +1926,50 @@ function qaForImage(list,index){
     ['size','ep','bs','lr','augs','aug'].forEach(id=>$(id).dispatchEvent(new Event('input')))};
   ['size','ep','bs','lr','augs','aug'].forEach(id=>$(id).addEventListener('change',()=>{sel.value=''}));
   show();
+})();
+</script>
+<script>
+/* ---------- MobileNet V1 als Grundlage ---------- */
+let mobileBase=null;
+function buildMobile(base,size,pools,lr){
+  const input=tf.input({shape:[size,size,6]});
+  // 6 Kanäle -> 3 RGB im Bereich -1..1 (Board-Koordinaten starten mit Gewicht 0)
+  const stem=tf.layers.conv2d({filters:3,kernelSize:1,name:'rgb_adapter'});let x=stem.apply(input);
+  const k=new Float32Array(18);for(let c=0;c<3;c++)k[c*3+c]=2;
+  stem.setWeights([tf.tensor4d(k,[1,1,6,3]),tf.tensor1d([-1,-1,-1])]);
+  const skip={},L=base.layers;
+  for(let i=0;i<L.length;i++){
+    const l=L[i],name=l.name,type=l.getClassName(),cfg=l.getConfig();
+    if(type==='Conv2D'||type==='DepthwiseConv2D'){
+      // BatchNorm in die Faltung einrechnen: stabil auch bei Batchgröße 2
+      const dw=type==='DepthwiseConv2D',[g,b,mean,vari]=L[i+1].getWeights(),eps=L[i+1].getConfig().epsilon||.001;
+      const conf={name,kernelSize:cfg.kernelSize,strides:cfg.strides,padding:cfg.padding,useBias:true,trainable:!/^conv(1|_(dw|pw)_[1-5])$/.test(name)};
+      const n=dw?tf.layers.depthwiseConv2d(conf):tf.layers.conv2d(Object.assign(conf,{filters:cfg.filters}));
+      x=n.apply(x);
+      const w=tf.tidy(()=>{const a=g.div(vari.add(eps).sqrt()),old=l.getWeights()[0];return[old.mul(dw?a.reshape([1,1,a.size,1]):a),b.sub(mean.mul(a))]});
+      n.setWeights(w);w.forEach(t=>t.dispose());
+    }else if(type==='Activation'){
+      x=tf.layers.activation({activation:'relu6',name}).apply(x);skip[name]=x;
+      if(name==='conv_pw_11_relu')break;
+    }
+  }
+  const dec=(f,from)=>{x=tf.layers.upSampling2d({size:[2,2]}).apply(x);x=tf.layers.concatenate().apply([x,skip[from]]);x=tf.layers.conv2d({filters:f,kernelSize:3,padding:'same',activation:'relu'}).apply(x)};
+  dec(64,'conv_pw_5_relu');dec(32,'conv_pw_3_relu');if(pools<2)dec(24,'conv_pw_1_relu');
+  // Startwert nahe 0, damit nicht am Anfang überall Spitzen erkannt werden
+  const o=tf.layers.conv2d({filters:1,kernelSize:1,activation:'sigmoid',biasInitializer:tf.initializers.constant({value:-4.6})}).apply(x);
+  const m=tf.model({inputs:input,outputs:o});m.compile({optimizer:tf.train.adam(lr),loss:wLoss});return m;
+}
+(function(){
+  if(typeof document==='undefined')return;
+  const box=document.createElement('div');
+  box.innerHTML='<div class="row"><label><input type="checkbox" id="mb-on" disabled> MobileNet als Grundlage</label></div><div class="row"><label>model.json + group1-shard1of1</label><input type="file" id="mb-files" multiple></div><div class="row"><button class="btn" type="button" id="mb-url">🌐 Aus dem Internet laden</button></div><p class="sm" id="mb-info" role="status">Noch kein MobileNet geladen.</p>';
+  $('size').closest('.row').before(box);
+  let base=null;const info=t=>{$('mb-info').textContent=t};
+  const load=async src=>{info('Lade MobileNet …');try{await tf.ready();base=await tf.loadLayersModel(src);base.getLayer('conv_pw_11_relu');mobileBase=base;$('mb-on').disabled=false;$('mb-on').checked=true;$('cont').checked=false;info('✔ MobileNet geladen. Beim nächsten Training ist es die Grundlage.')}catch(e){info('Fehler: '+e.message)}};
+  $('mb-files').onchange=e=>{const f=[...e.target.files],j=f.find(x=>x.name.endsWith('.json')),w=f.filter(x=>x!==j);
+    if(!j||!w.length)return info('Bitte beide Dateien zusammen auswählen: model.json und group1-shard1of1.');load(tf.io.browserFiles([j,...w]))};
+  $('mb-url').onclick=()=>load('https://storage.googleapis.com/tfjs-models/tfjs/mobilenet_v1_0.25_224/model.json');
+  $('mb-on').onchange=()=>{mobileBase=$('mb-on').checked?base:null;$('cont').checked=false};
 })();
 </script>
 </body>
